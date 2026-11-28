@@ -127,4 +127,6 @@ Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
   oversubscribed by other jobs (load 580 on 64 cores) and both runs stalled at ~0.89M steps.
   **Round 2** (`td3v2_*`): `bc_weight=0`, `warmup_steps=400k`, anchors 0.5 and 2.0, seeds 1-2 of the 0.5 anchor,
   ablations n_step=1 and demo_fraction=0, CPU hedge; the job script now submits its own remote workers
-  (`WORKERS=N` on the plan line).
+  (`WORKERS=N` on the plan line).  Curves: `scripts/td3_curves.py`, figure `docs/figures/td3_pilot_curves.png`:
+  q_mean spikes from ~0.2 to 2.0-2.4 within 30k steps of the actor's release and online success falls from 0.8 to
+  0.1 at the same moment; both decay back over the next 400k steps.
