@@ -115,3 +115,16 @@ Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
   success 0.833 / 0.833 / 0.875 / 0.792 / 0.583 / 0.167 at σ = 0 / 0.01 / 0.02 / 0.03 / 0.05 / 0.1 (collisions
   0.17 / 0.13 / 0.08 / 0.13 / 0.21 / 0.50). Decision: σ 0.03 → 0.01, target noise 0.06, clip 0.15; the two σ=0.1
   runs archived as `rl2/old_sigma0.1_*` and both plan lines restarted fresh.
+* **2026-11-28, pilot round (`td3_ppo` anchor 0.5, `td3_ppo_anchor0`), 0.89M steps each on one L40S, 16 local
+  environments (the remote workers were never submitted: a watcher failed silently).** Validation success
+  (50 scenes): 0.86 at step 0 (PPO), then 0.44 / 0.24 at 250k, 0.52 / 0.46 at 500k, 0.56 / 0.54 at 750k
+  (anchored / unanchored). Mechanism in the metrics: the actor is released at 100k steps; by 175k `q_mean` had
+  jumped from ~0.2 to 0.65 (overestimation by a critic with 100k steps of training), online success fell from
+  ~0.8 (warm-up) to 0.15, then both decayed back as the critic corrected (q_mean ~0.05 by 800k). H2 confirmed in
+  direction (the anchor halves the collapse) but 0.5 is too weak to prevent it. Two design errors found:
+  (1) `bc_weight=0.5` imitates the (C) demonstrations, which pulls the PPO policy back toward behaviour cloning
+  (PPO is already better than that); (2) the warm-up is far too short for the critic. Also the node was
+  oversubscribed by other jobs (load 580 on 64 cores) and both runs stalled at ~0.89M steps.
+  **Round 2** (`td3v2_*`): `bc_weight=0`, `warmup_steps=400k`, anchors 0.5 and 2.0, seeds 1-2 of the 0.5 anchor,
+  ablations n_step=1 and demo_fraction=0, CPU hedge; the job script now submits its own remote workers
+  (`WORKERS=N` on the plan line).

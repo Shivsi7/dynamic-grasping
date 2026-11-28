@@ -2,7 +2,7 @@
 # (D) SAC fine-tuning runs (scripts/finetune_rl.py) sharing one GPU on mit_preemptable, one process per run.
 #   CODE_DIR=<checkout> sbatch [-c CPUS] [-J NAME] ft.sbatch PLAN
 # PLAN: a text file, one run per line: RUN_NAME KEY=VALUE ... (finetune_rl.py --set; give each run's ft.n_envs and
-# ft.val_workers so that the runs fit in CPUS). Runs go to ~/dyngrasp_rl/rl2/RUN_NAME/ (log: train.log inside).
+# ft.val_workers so that the runs fit in CPUS; WORKERS=N makes this job submit N remote environments for the run). Runs go to ~/dyngrasp_rl/rl2/RUN_NAME/ (log: train.log inside).
 # Preemption: SIGTERM is forwarded to every trainer (they checkpoint), Slurm requeues the job; 10 min before the time
 # limit SIGUSR1 does the same and the job requeues itself. Resubmitting resumes every unfinished run (DONE: skipped).
 #SBATCH -J ft
@@ -30,6 +30,13 @@ while read -r NAME ARGS; do
   [ -z "$NAME" ] || [[ "$NAME" == \#* ]] && continue
   [ -e "$ROOT/$NAME/DONE" ] && { echo "== $NAME: done"; continue; }
   mkdir -p "$ROOT/$NAME"
+  # WORKERS=N on a plan line: this job submits N remote environments for the run (env_workers.sbatch; they
+  # connect once the run writes workers.addr, reconnect after preemption, and end when the run is DONE).
+  WORKERS=$(tr " " "\n" <<< "$ARGS" | sed -n "s/^WORKERS=//p"); ARGS=$(sed "s/\bWORKERS=[0-9]*\b//" <<< "$ARGS")
+  if [ -n "$WORKERS" ]; then
+    CODE_DIR=$CODE_DIR sbatch --parsable -c $((WORKERS + 2)) -J "envw_$NAME" "$CODE_DIR/scripts/orcd/env_workers.sbatch" "$ROOT/$NAME:$WORKERS" \
+      | sed "s/^/== $(date) workers for $NAME: job /" | tee -a "$ROOT/$NAME/train.log"
+  fi
   echo "== $(date) start $NAME: $ARGS" | tee -a "$ROOT/$NAME/train.log"
   # shellcheck disable=SC2086
   apptainer exec --nv "$HOME/dyngrasp_rl/dyngrasp_rl.sif" python scripts/finetune_rl.py --run-dir "$ROOT/$NAME" --set $ARGS \
