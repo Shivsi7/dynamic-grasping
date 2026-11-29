@@ -99,6 +99,14 @@ Written 2026-11-27, before the first validation past warm-up. Each names the mea
 * **H5 (demonstrations).** Demonstrations in the batch (`demo_fraction=0.5`) speed up the first 1M steps and do
   not hold the policy back afterwards. Measurement: validation curves for `demo_fraction` 0 vs 0.5.
 
+* **H6 (added 2026-11-28 after round 2; the cause of the collapse).** The collapse at the actor's release is
+  caused by the TD3 actor maximising the critic over actions outside the data, where the critic extrapolates,
+  not by too short a warm-up or too weak an anchor. Prediction: an actor update that cannot exploit
+  extrapolation does not collapse: (a) advantage-weighted regression on in-batch actions with state-value
+  critics (AWR), (b) a TD3 actor against critics penalised on out-of-data actions and calibrated by Monte-Carlo
+  returns (Cal-QL), (c) a residual actor whose action change is bounded (residual_scale 0.1). Measurement: the
+  minimum validation success over the first 1M steps after release, against round 2's 0.12-0.20.
+
 Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
 
 ## Observations log
@@ -130,3 +138,11 @@ Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
   (`WORKERS=N` on the plan line).  Curves: `scripts/td3_curves.py`, figure `docs/figures/td3_pilot_curves.png`:
   q_mean spikes from ~0.2 to 2.0-2.4 within 30k steps of the actor's release and online success falls from 0.8 to
   0.1 at the same moment; both decay back over the next 400k steps.
+* **2026-11-28, round 2** (`td3v2_a05`, `td3v2_a2`, CPU replicate `td3v2_cpu`; `bc_weight=0`, 400k warm-up,
+  anchors 0.5 / 2.0): **the collapse reproduces.** Validation 0.86 through the warm-up (250k), then 0.18 / 0.12 /
+  0.20 at 500k (the first validation after the release at 400k), recovering to 0.58 / 0.64 / 0.52 by 3.4M / 3.4M /
+  1.25M steps. The Q spike is identical in shape to the pilot's, just moved to the release step
+  (`docs/figures/td3_round2_curves.png`). The anchor-2.0 actor drifted only a third as far (dev_bc 0.009 vs
+  0.027) and still collapsed: the damage is not the distance moved but the direction, towards actions the critic
+  overvalues. Neither a 4x longer warm-up nor a 4x stronger anchor changed the outcome, which rules out H2's
+  remedies and motivates H6. Round 3 (`td3v3_*`) changes the mechanism, one per run: AWR, Cal-QL, residual.
