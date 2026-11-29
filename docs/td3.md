@@ -146,3 +146,15 @@ Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
   0.027) and still collapsed: the damage is not the distance moved but the direction, towards actions the critic
   overvalues. Neither a 4x longer warm-up nor a 4x stronger anchor changed the outcome, which rules out H2's
   remedies and motivates H6. Round 3 (`td3v3_*`) changes the mechanism, one per run: AWR, Cal-QL, residual.
+* **2026-11-29, round 3: H6 confirmed** (`docs/figures/td3_round3_curves.png`). Everything as `td3v2_a05` but the
+  actor mechanism: **AWR** (`td3v3_awr`, GPU, and `td3v3_awr_cpu`, CPU replicate) does not collapse: validation
+  0.86 -> 0.88-0.94 from the first validation after release and stays there (17 validations to 4.2M steps; best
+  0.94 at 2.25M; collisions 0.14 -> ~0.08-0.10); online success on the training mix 0.80 -> 0.89. The actor
+  barely moves (dev_bc 0.0005) and q_mean stays flat at ~0.4: no spike. The two controls collapse like TD3:
+  **Cal-QL** critic + TD3 actor 0.34 at release, 0.28 at 1.25M (q_mean driven negative by the penalty, the actor
+  still exploits what is left); **residual** actor (change bounded to 0.1) 0.34 at release. Round 2's plain TD3+BC
+  plateaued at 0.48-0.58 through 5.8M steps. Conclusion: the collapse is the max-Q actor update itself; neither a
+  longer warm-up, a stronger anchor, a pessimistic critic nor a bounded drift prevents it, while an update that
+  only re-weights actions in the data (AWR) improves the policy from the first validation on. Caveats: 50-scene
+  validations (+-0.07); the claim rests on the Train-500 selection and the 214-scene protocol (running).
+  Cancelled: `td3v2main` (plateau documented) and `td3v3res` (collapse clear); queued: AWR seeds 1-2.
