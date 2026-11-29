@@ -31,7 +31,7 @@ while read -r NAME ARGS; do
   # WORKERS=N on a plan line: this job submits N remote environments for the run (env_workers.sbatch; they
   # connect once the run writes workers.addr, reconnect after preemption, and end when the run is DONE).
   WORKERS=$(tr " " "\n" <<< "$ARGS" | sed -n "s/^WORKERS=//p"); ARGS=$(sed "s/\bWORKERS=[0-9]*\b//" <<< "$ARGS")
-  if [ -n "$WORKERS" ]; then
+  if [ -n "$WORKERS" ] && [ -z "$(squeue -h -u "$USER" -n "envw_$NAME" -o %i)" ]; then  # (not on a requeue: they reconnect)
     CODE_DIR=$CODE_DIR sbatch --parsable -c $((WORKERS + 2)) -J "envw_$NAME" "$CODE_DIR/scripts/orcd/env_workers.sbatch" "$ROOT/$NAME:$WORKERS" \
       | sed "s/^/== $(date) workers for $NAME: job /" | tee -a "$ROOT/$NAME/train.log"
   fi
