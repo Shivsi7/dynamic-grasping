@@ -170,3 +170,8 @@ Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
   validation gain was selection on the 50 fixed validation scenes (+-0.07 noise) and does not transfer. H1 is
   rejected at this budget. For the report: TD3-style fine-tuning of an on-policy-trained policy collapses under
   every safeguard tried; in-data (AWR) fine-tuning is stable but matches, not beats, PPO on fresh scenes.
+* **2026-11-30, N = 10 seeds per mechanism** (`td3_seeds10.plan`, 16 CPU jobs, 1-3 h each): at the first
+  validation after the release (500k) the max-Q (TD3+BC) actor is at 0.16 ± 0.05 in **10 of 10** seeds
+  (range 0.04-0.22; 0.30-0.56 at 750k), the AWR actor at 0.90 ± 0.02 in **10 of 10** (range 0.88-0.92).
+  Fisher exact on collapse (< 0.6): p = 1.1e-5. Logs in `results/td3_runs/td3n_*/val.jsonl`. Write-up with the
+  compute sweep: `docs/compute_sweep.md`.
