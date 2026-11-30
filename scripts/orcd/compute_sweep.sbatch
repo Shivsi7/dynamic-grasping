@@ -8,6 +8,7 @@
 #SBATCH -c 10
 #SBATCH --mem-per-cpu=4G
 #SBATCH -t 03:00:00
+#SBATCH --requeue
 #SBATCH -o /home/%u/dyngrasp_rl/runs/.slurm/%x_%j.out
 CTRL=${1:?usage: compute_sweep.sbatch CONTROLLER K [WORKERS] [SCENARIOS...]}; K=${2:?K}; WORKERS=${3:-8}; shift 3 2>/dev/null || shift $#
 SCEN=${*:-scenarios/heldout_mixed_s5000.yaml}

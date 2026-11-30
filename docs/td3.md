@@ -158,3 +158,15 @@ Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
   only re-weights actions in the data (AWR) improves the policy from the first validation on. Caveats: 50-scene
   validations (+-0.07); the claim rests on the Train-500 selection and the 214-scene protocol (running).
   Cancelled: `td3v2main` (plateau documented) and `td3v3res` (collapse clear); queued: AWR seeds 1-2.
+* **2026-11-30, final evaluations of the AWR fine-tuning (H1): null.** Checkpoint selection as pre-registered, on
+  500 fresh training-mix scenes (`bc_bigeval.py`, the same scenes for every policy; `results/td3_runs/eval/`):
+  PPO b=1300 0.902, AWR at 1M / 2M / 2.25M (= `best`) / 3M / 3.5M / 4M steps 0.896 / 0.890 / 0.894 / 0.898 /
+  0.898 / 0.896; collisions 0.088 vs 0.088-0.092. Paired per scene, every AWR checkpoint is indistinguishable from
+  PPO (e.g. `best`: 9 scenes won, 13 lost, sign test p = 0.52). The 214-scene protocol (`eval_rl.py
+  --rerun-failures`, measured latency, PPO re-run on the same cluster nodes for a paired comparison):
+  **AWR `best` 195/214 vs PPO 193/214** (dev 18/18, grids 113/113, held-out 64 vs 62; collisions 18 vs 17);
+  paired: AWR wins 4 scenes, PPO wins 2, p = 0.69. Conclusion: AWR fine-tuning is the only off-policy update
+  that does not destroy the PPO policy (H6), but after 4M steps it has not improved it either; the 0.86 -> 0.94
+  validation gain was selection on the 50 fixed validation scenes (+-0.07 noise) and does not transfer. H1 is
+  rejected at this budget. For the report: TD3-style fine-tuning of an on-policy-trained policy collapses under
+  every safeguard tried; in-data (AWR) fine-tuning is stable but matches, not beats, PPO on fresh scenes.

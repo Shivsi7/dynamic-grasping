@@ -88,6 +88,11 @@ def run_one(name: str, scale: float, spec_dict: dict) -> dict:
 
 def run_all(name: str, scale: float, specs: list, sets: dict, workers: int, csv: Path) -> list:
     rows = []
+    if csv.exists():  # resume (a requeued job): keep the scenes already evaluated in this pass
+        rows = pd.read_csv(csv).to_dict("records")
+        done = {r["scenario"] for r in rows}
+        specs = [s for s in specs if s.name not in done]
+        print(f"resuming {csv.name}: {len(done)} scenes done, {len(specs)} to go", flush=True)
     with ProcessPoolExecutor(workers) as ex:
         futs = [ex.submit(run_one, name, scale, s.to_dict()) for s in specs]
         for k, f in enumerate(as_completed(futs), 1):
@@ -126,6 +131,8 @@ def main():
     if args.rerun_failures:
         again = [s for s in specs if s.name in {r["scenario"] for r in rows if r["outcome"] != "success"}]
         print(f"rerunning {len(again)} non-successes one at a time", flush=True)
+        if (out / "results_serial.csv").exists() and not again:  # (resumed with the parallel pass complete)
+            again = [s for s in specs if s.name in set(pd.read_csv(out / "results_serial.csv")["scenario"])]
         rows2 = run_all(name, args.scale, again, sets, 1, out / "results_serial.csv")
         redone = {r["scenario"] for r in rows2}
         rows = [r for r in rows if r["scenario"] not in redone] + rows2
