@@ -4,6 +4,8 @@
 # the 214-scene protocol (parallel pass, then every non-success alone). CPU job; whichever partition starts first.
 #   CODE_DIR=<checkout> sbatch [-c CPUS] -J sweep_<ctrl> compute_sweep.sbatch CONTROLLER K1,K2,... [WORKERS] [SCENARIOS...]
 # CONTROLLER: reactive | st_rrt | hybrid | rl:<checkpoint dir>.  Results: ~/dyngrasp_rl/sweep/<ctrl>/k<K>/results.csv
+# (REP=i in the environment: repeat i, results in ~/dyngrasp_rl/sweep/<ctrl>/r<i>/k<K>/; measured latency is wall time, so
+# repeats differ, and the planners' random search differs: 10 repeats give the run-to-run spread of every point).
 # (C) runs 1 + 4 processes per episode: give it CPUS >= 5 x WORKERS.  Preempted/requeued jobs resume (DONE levels
 # are skipped, a half-done pass continues).  Log: ~/dyngrasp_rl/runs/.slurm/<name>_<job>.out
 #SBATCH -p mit_normal,mit_preemptable
@@ -17,6 +19,7 @@ shift 3 2>/dev/null || shift $#
 SCEN=${*:-scenarios/heldout_mixed_s5000.yaml}
 CODE_DIR=${CODE_DIR:-$HOME/dyngrasp_rl/repo_rl}
 TAG=${CTRL//[:\/]/_}; TAG=${TAG#rl_}
+REPDIR=${REP:+/r$REP}  # REP=i (env): repeat i of the sweep -> sweep/<ctrl>/r<i>/k<K> (unset: sweep/<ctrl>/k<K>, repeat 0)
 echo "== $(date) job $SLURM_JOB_ID on $(hostname) ($SLURM_JOB_PARTITION), $SLURM_CPUS_PER_TASK CPUs, restart ${SLURM_RESTART_COUNT:-0}, code $CODE_DIR"
 echo "== $CTRL k in {${KS//,/ }} workers=$WORKERS scenes: $SCEN"
 grep -m1 "model name" /proc/cpuinfo
@@ -25,7 +28,7 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HEADLESS=1 PYT
 cd "$CODE_DIR" || exit 1
 FAIL=0
 for K in ${KS//,/ }; do
-  OUT=$HOME/dyngrasp_rl/sweep/$TAG/k$K
+  OUT=$HOME/dyngrasp_rl/sweep/$TAG$REPDIR/k$K
   if [ -e "$OUT/DONE" ]; then echo "== k=$K done ($(cat "$OUT/DONE"))"; continue; fi
   echo "== $(date) k=$K -> $OUT"
   # shellcheck disable=SC2086
