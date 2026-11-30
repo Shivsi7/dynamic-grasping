@@ -141,6 +141,7 @@ class HybridController(Controller):
         dodge_sample_spacing: float = 0.1,
         refine_tol: float = 1e-2,
         exit_margin: float = 1.2,
+        wall_scale: float = 1.0,
     ):
         self._kwargs = {k: v for k, v in locals().items() if k not in ("self", "__class__")}
         self.n_control_points = n_control_points
@@ -165,6 +166,9 @@ class HybridController(Controller):
         self.refine_tol = refine_tol
         self.refine_inline = True  # (False in a seed worker)
         self.exit_margin = exit_margin  # grasp at least this long before the target leaves reach (close + lift: 1 s)
+        # Wall-clock compute per second of budget (as STRRTConfig.wall_scale): 1 = this machine in real time; 1/k models
+        # hardware k times slower when the harness charges compute_scale=k (the plan still arrives at t0 as expected).
+        self.wall_scale = wall_scale
         self.deadline = np.inf  # wall time (time.time()) by which the plan being computed is needed
         self._workers = []
         self.solver = SnoptSolver()
@@ -237,7 +241,7 @@ class HybridController(Controller):
             t_hit = self._parked_hit(state.q_cmd, t)
             if t_hit is not None and t + 0.1 < t_hit <= t_go:  # staying put gets hit first: dodge
                 budget = min(self.plan_budget, 0.5 * (t_hit - t))
-                self.deadline = time.time() + budget - 0.05
+                self.deadline = time.time() + budget * self.wall_scale - 0.05
                 info, dodge = self._dodge(t, t + budget, state.q_cmd)
                 if dodge is not None:
                     return Command(trajectory=dodge, info={"phase": "dodge", "t_hit": t_hit, **info})
@@ -251,7 +255,7 @@ class HybridController(Controller):
         if self.phase == "retry" and t0 >= world.t_exit - self.exit_margin:  # too late to grasp
             self.phase = stay.info["phase"] = "no_plan"
             return stay
-        self.deadline = time.time() + self.budget - 0.05
+        self.deadline = time.time() + self.budget * self.wall_scale - 0.05
         q0, v0 = (state.q_cmd, np.zeros(NQ)) if moving is None else (moving.value(t0), moving.velocity(t0))
         self._used, self._fine = set(), False  # the seeds' grasp times, whether the fine search ran (_ik_grasps)
         info, plan = self._first_plan(t, t0, q0, v0, moving) if t0 < world.t_exit - self.exit_margin else ({"ok": False}, None)
@@ -261,7 +265,7 @@ class HybridController(Controller):
             self.tried |= self._used
             stay.info = {"phase": "retry", **info}
             return stay
-        self.budget = max(self.budget, 1.5 * (time.perf_counter() - tic))  # (a failed plan sent nothing to be late)
+        self.budget = max(self.budget, 1.5 * (time.perf_counter() - tic) / self.wall_scale)  # (a failed plan sent nothing to be late)
         self.phase, self.sent, self.t0, self.T = "track", plan, t0, info["T"]
         return Command(trajectory=self.sent, info={"phase": "track", **info})
 
