@@ -85,6 +85,49 @@ about the margin that separates them on this benchmark.
 > overtakes the optimizer it was distilled from. A benchmark that does not charge for compute overstates the
 > planners by about the margin that separates them from the policy at real time.
 
+# Prediction error as an independent variable (RQ3) and the compute x prediction regime map (RQ4)
+
+*Pre-registered 2026-11-30 (before any result was seen); jobs `pred_{A,B,C,D}_r0..r9` on ORCD. Same scripts, levels
+`e<E>` and `k<K>_e<E>`. Figure: `docs/figures/prediction_sweep.png`; table: `docs/report/data/sweep_summary.csv`.*
+
+## Question and hypothesis
+
+RQ3: how does each architecture's success depend on the quality of its forecast of the moving world? Every
+controller in this project consumes the same world model (the cart's and obstacles' future poses); so far that model
+has been exact. The independent variable **eps** perturbs it: each moving body is forecast to move along its true
+path at a speed off by a factor 1 + delta, delta ~ N(0, eps), drawn once per scene and repeat (clipped to
+[0.2, 1.8]). The forecast is anchored at the present (`PredictedWorldModel.set_now`): where things are *now* is
+always exact, and the position error grows linearly with the look-ahead horizon, which is how a biased velocity
+estimate fails in practice. The predicted times at which the target enters and leaves reach shift accordingly. The
+simulation runs the true scene; only what the controllers believe changes.
+
+Pre-stated predictions. The reactive controller (A) and the learned policy (D) observe the present and look ahead
+little or not at all, so they should be flat in eps. The space-time planner (B) replans every 0.5 s from the exact
+present, so it should degrade gracefully (errors beyond its 0.5 s horizon are corrected before they matter). The
+one-shot optimizer (C) commits to a trajectory about 2 s ahead and relies on the stitch check and a few replans,
+so it should be the most fragile: at eps = 0.2 a 2 s look-ahead is off by 0.4 s of body motion, comparable to the
+clearances it plans through. If this holds, RQ1's "the policy generalises worse than the optimizer" becomes "the
+policy trades foresight for robustness", a statement about architectures rather than about one benchmark.
+
+RQ4: the two axes together. The claim of the paper is that the value of deliberation is bounded by the time it
+takes to deliberate (RQ2) *and* by the quality of what it deliberates about (RQ3). The regime map crosses
+k in {0, 1, 2, 4} with eps in {0, 0.05, 0.2} and asks, per cell, which architecture wins. Prediction: deliberation
+((C), then (B)) wins only in the corner where compute is cheap and forecasts good, k <= 1 and eps <= 0.05, which is
+the corner the standard benchmark evaluates in; everywhere else the policy or the reactive controller wins.
+
+## Protocol
+
+Same 80 held-out scenes, 214-scene protocol, 10 repeats (the repeat index is also the seed of the forecast
+perturbation, so repeats differ in the forecast error as well as in the planners' search). RQ3 levels at k = 1:
+eps in {0.02, 0.05, 0.1, 0.2, 0.4}, with the eps = 0 column taken from RQ2. RQ4 grid: k in {0, 2, 4} x
+eps in {0.05, 0.2}, with the eps = 0 row and the k = 1 column from RQ2 and RQ3. In total 440 more runs of 80 scenes.
+Paired per-scene sign tests against (k = 1, eps = 0) of the same repeat, as in RQ2. Smoke test before submission
+(2 scenes, eps = 0.2): (A) 2/2, (C) 1/2, (B) 0/2 (both timeouts); eps = 0 reproduces RQ2 exactly.
+
+## Result
+
+*Pending: the jobs were queued on the preemptable partition at ~23:00 on 2026-11-30.*
+
 # Fine-tuning seeds, N = 10 per mechanism (supports RQ1, learned policy)
 
 Same configuration as rounds 2-3 (`docs/td3.md`), 10 seeds per arm (2 existing + 8 new, `td3_seeds10.plan`),
