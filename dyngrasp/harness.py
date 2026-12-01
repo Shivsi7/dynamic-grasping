@@ -40,7 +40,7 @@ from dyngrasp.controller import Controller, ControllerSystem, RobotModel
 from dyngrasp.monitor import EpisodeMonitor
 from dyngrasp.scenario import ScenarioSpec
 from dyngrasp.scene import Scene, build_station
-from dyngrasp.world import WorldModel
+from dyngrasp.world import PredictedWorldModel, WorldModel
 
 ControllerFactory = Callable[[], Controller]
 
@@ -122,10 +122,11 @@ def build_episode(
     cameras: dict | None = None,
     latency: str | float = "measured",
     compute_scale: float = 1.0,
+    prediction: dict | None = None,
     stitch_vtol: float = 0.03,
 ) -> EpisodeHandles:
     scene = build_station(spec, meshcat, cameras)
-    world = WorldModel(spec)
+    world = PredictedWorldModel(spec, **prediction) if prediction else WorldModel(spec)
     robot = shared_robot_model()
 
     builder = DiagramBuilder()
@@ -179,11 +180,12 @@ def run_episode(
     settle_after_success: float = np.inf,
     latency: str | float = "measured",
     compute_scale: float = 1.0,
+    prediction: dict | None = None,
     stitch_vtol: float = 0.03,
 ) -> EpisodeResult:
     """Simulate one episode of `controller` on `spec` and score it."""
     h = build_episode(
-        spec, controller, meshcat, stop_on_collision, monitor_hz, latency=latency, compute_scale=compute_scale,
+        spec, controller, meshcat, stop_on_collision, monitor_hz, latency=latency, compute_scale=compute_scale, prediction=prediction,
         stitch_vtol=stitch_vtol,
     )
     sim = h.simulator
@@ -261,6 +263,7 @@ def run_batch(
     save_logs: bool = False,
     latency: str | float = "measured",
     compute_scale: float = 1.0,
+    prediction: dict | None = None,
 ) -> pd.DataFrame:
     """Every controller on every scenario (fresh controller instance per episode).
 
@@ -284,7 +287,7 @@ def run_batch(
             ctrl = factory()
             res = run_episode(
                 spec, ctrl, meshcat=None, stop_on_collision=stop_on_collision, keep_log=save_logs,
-                latency=latency, compute_scale=compute_scale,
+                latency=latency, compute_scale=compute_scale, prediction=prediction,
             )
             rows.append(res.row())
             if verbose:

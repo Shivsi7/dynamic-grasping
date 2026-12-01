@@ -79,13 +79,13 @@ class SpaceTimeChecker:
         self.i_wsg = get(self.kin.wsg)
         self.i_cart = get(self.kin.cart)
         self.i_target = get(self.kin.target)
-        self.i_obst = [(o.get_path(), get(self.kin.obstacles[o.name])) for o in spec.obstacles]
+        self.i_obst = [(p, get(self.kin.obstacles[o.name])) for o, p in zip(world.obstacle_specs, world.obstacle_paths)]
         self._q_full = np.array(plant.GetPositions(self.pctx))
         wsg_open = np.array([-WSG_FINGER_OPEN, WSG_FINGER_OPEN])
         self._q_full[self.i_wsg] = np.clip(
             wsg_open, plant.GetPositionLowerLimits()[self.i_wsg], plant.GetPositionUpperLimits()[self.i_wsg]
         )
-        self._cart_path = spec.cart.path
+        self._cart_path = world.cart_path  # the model's (possibly predicted) path
         self._t_env: float | None = None
         self._gripper_body = self.kin.gripper_body
         self._target_body_index = int(self.kin.target_body.index())

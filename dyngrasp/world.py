@@ -11,15 +11,16 @@ U (upright object) and G (gripper).
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
-from pydrake.all import RigidTransform
+from pydrake.all import RigidTransform, RotationMatrix
 
 from dyngrasp.objects import ObjectInfo, get_object
 from dyngrasp.paths import Path
 from dyngrasp.scenario import ObstacleSpec, ScenarioSpec
-from dyngrasp.scene import Scene, set_scripted_positions, target_upright_pose
+from dyngrasp.scene import Scene
 
 
 @dataclass
@@ -80,7 +81,7 @@ class WorldModel:
 
     def target_pose(self, t: float) -> RigidTransform:
         """X_WU(t): upright-object frame (footprint centre on the cart surface, z up)."""
-        return target_upright_pose(self.spec, t)
+        return RigidTransform(RotationMatrix.MakeZRotation(self.spec.target.yaw), self.cart_path.position(t))
 
     def target_body_pose(self, t: float) -> RigidTransform:
         """X_WO(t): the object's own body frame, as the plant reports it."""
@@ -100,6 +101,13 @@ class WorldModel:
     @property
     def obstacle_specs(self) -> list[ObstacleSpec]:
         return [o for o, _ in self._obstacles]
+
+    @property
+    def obstacle_paths(self) -> list[Path]:
+        """The (predicted) path of every obstacle, in obstacle_specs order. Consumers that pose bodies themselves
+        (CollisionWorld.full_state, SpaceTimeChecker) must use these and `cart_path`, never the spec's paths, so
+        that a PredictedWorldModel's error reaches every query."""
+        return [p for _, p in self._obstacles]
 
     def obstacle_states(self, t: float) -> list[ObstacleState]:
         return [
@@ -146,7 +154,85 @@ class WorldModel:
         then answer "would configuration q collide at time t".
         """
         ctx = kin.plant.GetMyMutableContextFromRoot(root_context)
-        set_scripted_positions(kin, ctx, t)
+        p = kin.plant
+        p.SetPositions(ctx, kin.cart, self.cart_path.position(t)[:2])
+        p.SetVelocities(ctx, kin.cart, self.cart_path.velocity(t)[:2])
+        for o, path in self._obstacles:
+            p.SetPositions(ctx, kin.obstacles[o.name], path.position(t))
+            p.SetVelocities(ctx, kin.obstacles[o.name], path.velocity(t))
         kin.plant.SetFreeBodyPose(ctx, kin.target_body, self.target_body_pose(t))
         if q is not None:
             kin.plant.SetPositions(ctx, kin.iiwa, np.asarray(q, float))
+
+
+# ---- imperfect prediction ---------------------------------------------------------------------
+class WarpedPath(Path):
+    """`base` traversed `factor` times faster from the model's current time: the present is exact, the error grows
+    with the horizon. position(t) = base(now + factor (t - now)), velocity = factor * base'(.)."""
+
+    def __init__(self, base: Path, factor: float, model: "PredictedWorldModel"):
+        self.base, self.factor, self.model = base, float(factor), model
+
+    def _tau(self, t: float) -> float:
+        now = self.model.now
+        return now + self.factor * (t - now)
+
+    def position(self, t):
+        return self.base.position(self._tau(t))
+
+    def velocity(self, t):
+        return self.factor * self.base.velocity(self._tau(t))
+
+    @property
+    def t_start(self):
+        return self.base.t_start
+
+    @property
+    def t_end(self):
+        return self.base.t_end
+
+    def to_dict(self):
+        return {"warped": self.base.to_dict(), "factor": self.factor}
+
+
+class PredictedWorldModel(WorldModel):
+    """A world model whose forecast is imperfect: every moving body (the cart and each obstacle) is predicted to
+    move along its true path at a speed off by a factor (1 + delta), delta ~ N(0, eps) drawn once per scene (and
+    `seed`), clipped to [0.2, 1.8]. The prediction is anchored at the present: `set_now(t)` (called by the harness
+    before every controller call) makes the predicted pose at t exact, so the error at horizon h is about
+    delta * v * h, as for a velocity estimate that is biased. The times the target enters and leaves reach move
+    accordingly. The simulation runs the true scene; only the controllers' view changes."""
+
+    def __init__(self, spec: ScenarioSpec, eps: float = 0.0, seed: int = 0, factors: dict[str, float] | None = None):
+        super().__init__(spec)
+        self.eps, self.seed, self.now = float(eps), int(seed), 0.0
+        if factors is None:
+            rng = np.random.default_rng([int(seed), zlib.crc32(spec.name.encode()), 0x9E37])
+            names = ["cart"] + [o.name for o in spec.obstacles]
+            factors = {n: float(np.clip(1.0 + rng.normal(0.0, self.eps), 0.2, 1.8)) for n in names}
+        self.factors = dict(factors)
+        self.cart_path = WarpedPath(spec.cart.path, self.factors["cart"], self)
+        self._obstacles = [(o, WarpedPath(path, self.factors[o.name], self)) for o, path in self._obstacles]
+
+    def to_kwargs(self) -> dict:
+        """Arguments that rebuild this model (for a planner's worker processes); call set_now there too."""
+        return {"eps": self.eps, "seed": self.seed, "factors": self.factors}
+
+    def set_now(self, t: float) -> None:
+        self.now = float(t)
+
+    def _predicted_time(self, t_true: float) -> float:
+        """When the cart is predicted to reach the point it truly reaches at t_true."""
+        return self.now + (t_true - self.now) / self.factors["cart"]
+
+    @property
+    def t_enter(self) -> float:
+        return self._predicted_time(self.spec.cart.t_enter)
+
+    @property
+    def t_exit(self) -> float:
+        return self._predicted_time(self.spec.cart.t_exit)
+
+    @property
+    def t_closest(self) -> float:
+        return self._predicted_time(self.spec.cart.t_closest)

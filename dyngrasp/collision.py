@@ -71,8 +71,8 @@ class CollisionWorld:
         # full_state: the scripted joints' indices in the plant's positions, and the rest (iiwa at zero, WSG open)
         n = self.plant.num_positions()
         index = lambda m: self.plant.GetPositionsFromArray(m, np.arange(n, dtype=float)).astype(int)
-        self._paths = [(index(self.kin.cart), spec.cart.path)]
-        self._paths += [(index(self.kin.obstacles[o.name]), o.get_path()) for o in spec.obstacles]
+        self._paths = [(index(self.kin.cart), world.cart_path)]  # the model's (possibly predicted) paths
+        self._paths += [(index(self.kin.obstacles[o.name]), p) for o, p in zip(world.obstacle_specs, world.obstacle_paths)]
         s = self.kin.target_body.floating_positions_start()
         self._target_q = np.arange(s, s + 7)  # quaternion (w, x, y, z), position
         ctx = self.diagram.CreateDefaultContext()

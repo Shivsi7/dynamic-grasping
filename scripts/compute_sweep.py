@@ -15,6 +15,10 @@ per plan; (C), a one-shot planner whose SNOPT solves cannot be shortened, keeps 
 k times earlier (plan_budget = 2k s), so its plan arrives k times later. Both still receive their plans when they
 expect them. (A) and (D) finish within their period at k = 1 and simply fall behind as k grows.
 
+--eps makes the prediction imperfect (dyngrasp.world.PredictedWorldModel): every moving body is forecast at a
+speed off by a factor 1 + N(0, eps), drawn per scene and --pred-seed, anchored at the present (exact now, error
+growing with the horizon); the simulation runs the true scene. --eps and k combine for the compute x prediction grid.
+
 Protocol as the 214-scene evaluations (eval_rl.py): `--workers` episodes in parallel, then with --rerun-failures
 every non-success alone, and that result counts. Writes <out>/results.csv (one EpisodeResult row per scene plus
 set, controller, scale, host and CPU model) and, with --rerun-failures, results_parallel.csv (the first pass).
@@ -73,20 +77,22 @@ def cpu_model() -> str:
     return platform.processor()
 
 
-def run_one(name: str, scale: float, spec_dict: dict) -> dict:
+def run_one(name: str, scale: float, spec_dict: dict, eps: float = 0.0, pred_seed: int = 0) -> dict:
     from dyngrasp.harness import run_episode
     from dyngrasp.scenario import ScenarioSpec
 
     spec = ScenarioSpec.from_dict(spec_dict)
     ctrl = make_controller(name, scale)
+    pred = {"eps": eps, "seed": pred_seed} if eps > 0 else None  # imperfect prediction (PredictedWorldModel)
     if scale > 0:
-        r = run_episode(spec, ctrl, keep_log=False, latency="measured", compute_scale=scale)
+        r = run_episode(spec, ctrl, keep_log=False, latency="measured", compute_scale=scale, prediction=pred)
     else:
-        r = run_episode(spec, ctrl, keep_log=False, latency="none")
-    return {**r.row(), "controller": name, "scale": scale, "host": socket.gethostname(), "cpu": cpu_model()}
+        r = run_episode(spec, ctrl, keep_log=False, latency="none", prediction=pred)
+    return {**r.row(), "controller": name, "scale": scale, "eps": eps, "pred_seed": pred_seed,
+            "host": socket.gethostname(), "cpu": cpu_model()}
 
 
-def run_all(name: str, scale: float, specs: list, sets: dict, workers: int, csv: Path) -> list:
+def run_all(name: str, scale: float, specs: list, sets: dict, workers: int, csv: Path, eps: float = 0.0, pred_seed: int = 0) -> list:
     rows = []
     if csv.exists():  # resume (a requeued job): keep the scenes already evaluated in this pass
         rows = pd.read_csv(csv).to_dict("records")
@@ -94,7 +100,7 @@ def run_all(name: str, scale: float, specs: list, sets: dict, workers: int, csv:
         specs = [s for s in specs if s.name not in done]
         print(f"resuming {csv.name}: {len(done)} scenes done, {len(specs)} to go", flush=True)
     with ProcessPoolExecutor(workers) as ex:
-        futs = [ex.submit(run_one, name, scale, s.to_dict()) for s in specs]
+        futs = [ex.submit(run_one, name, scale, s.to_dict(), eps, pred_seed) for s in specs]
         for k, f in enumerate(as_completed(futs), 1):
             row = f.result()
             rows.append({**row, "set": sets[row["scenario"]]})
@@ -111,6 +117,8 @@ def main():
     ap.add_argument("--scenarios", nargs="+", required=True, help="scenario set YAML file(s)")
     ap.add_argument("--names", nargs="*", help="only these scenes")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--eps", type=float, default=0.0, help="prediction error: s.d. of the per-body speed factor (0: exact)")
+    ap.add_argument("--pred-seed", type=int, default=0, help="seed of the per-scene prediction error (e.g. the repeat)")
     ap.add_argument("--rerun-failures", action="store_true", help="then rerun every non-success alone; that result counts")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -126,14 +134,16 @@ def main():
     name = args.controller
     if name.startswith("rl:"):
         name = "rl:" + str(Path(name[3:]).resolve())
-    print(f"{name} at compute scale {args.scale}: {len(specs)} scenes, {args.workers} in parallel, on {cpu_model()}", flush=True)
-    rows = run_all(name, args.scale, specs, sets, args.workers, out / ("results_parallel.csv" if args.rerun_failures else "results.csv"))
+    print(f"{name} at compute scale {args.scale}, prediction error {args.eps} (seed {args.pred_seed}): {len(specs)} scenes, "
+          f"{args.workers} in parallel, on {cpu_model()}", flush=True)
+    rows = run_all(name, args.scale, specs, sets, args.workers, out / ("results_parallel.csv" if args.rerun_failures else "results.csv"),
+                   args.eps, args.pred_seed)
     if args.rerun_failures:
         again = [s for s in specs if s.name in {r["scenario"] for r in rows if r["outcome"] != "success"}]
         print(f"rerunning {len(again)} non-successes one at a time", flush=True)
         if (out / "results_serial.csv").exists() and not again:  # (resumed with the parallel pass complete)
             again = [s for s in specs if s.name in set(pd.read_csv(out / "results_serial.csv")["scenario"])]
-        rows2 = run_all(name, args.scale, again, sets, 1, out / "results_serial.csv")
+        rows2 = run_all(name, args.scale, again, sets, 1, out / "results_serial.csv", args.eps, args.pred_seed)
         redone = {r["scenario"] for r in rows2}
         rows = [r for r in rows if r["scenario"] not in redone] + rows2
         pd.DataFrame(rows).to_csv(out / "results.csv", index=False)

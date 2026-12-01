@@ -196,6 +196,7 @@ class ControllerSystem(LeafSystem):
         super().__init__()
         self.controller = controller
         self.world = world
+        self._set_now = getattr(world, "set_now", None)  # PredictedWorldModel: anchor the forecast at t
         self.robot = robot
         self._gripper_body_index = int(gripper_body_index)
         self.q0 = np.asarray(q0, float)
@@ -265,6 +266,8 @@ class ControllerSystem(LeafSystem):
     def _update(self, context, discrete_state):
         state = self._read_state(context)
         t, p = state.t, self.controller.period
+        if self._set_now is not None:
+            self._set_now(t)
         if not self._reset_done:
             self.controller.reset(self.world, self.robot, state)
             self._reset_done = True

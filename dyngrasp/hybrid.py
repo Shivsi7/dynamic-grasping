@@ -208,7 +208,7 @@ class HybridController(Controller):
             ctx = mp.get_context("spawn")
             for _ in range(self.n_workers):
                 conn, child = ctx.Pipe()
-                p = ctx.Process(target=_seed_worker, args=(child, world.spec, self._kwargs), daemon=True)
+                p = ctx.Process(target=_seed_worker, args=(child, world.spec, self._kwargs, world_kwargs(world)), daemon=True)
                 p.start()
                 self._workers.append((p, conn))
             for _, conn in self._workers:  # set up before the episode starts, so it costs no simulated time
@@ -729,14 +729,23 @@ class HybridController(Controller):
         return plant.CalcRelativeTransform(ctx, plant.world_frame(), G), G.CalcSpatialVelocityInWorld(ctx)
 
 
-def _seed_worker(conn, spec, kwargs):
+def world_kwargs(world) -> dict | None:
+    """How to rebuild `world` in another process: None for the exact model, PredictedWorldModel.to_kwargs() otherwise."""
+    return world.to_kwargs() if hasattr(world, "to_kwargs") else None
+
+
+def _seed_worker(conn, spec, kwargs, world_kw=None):
     """A process that plans one seed per task (HybridController with n_workers > 1): it sends (task, info, plan)
     for each plan as it has it (loose, then refined), then (task, None, None)."""
+    from dyngrasp.world import PredictedWorldModel
+
     c = HybridController(**{**kwargs, "n_workers": 1})
     c.refine_inline = False
-    c.reset(WorldModel(spec), RobotModel(), None)
+    c.reset(PredictedWorldModel(spec, **world_kw) if world_kw else WorldModel(spec), RobotModel(), None)
     conn.send("ready")
     for task, *args in iter(conn.recv, None):
+        if hasattr(c.world, "set_now"):
+            c.world.set_now(args[0])  # the task's current time t: the prediction is anchored there
         for info, plan in c._try_seed(*args):
             conn.send((task, info, plan))
         conn.send((task, None, None))
