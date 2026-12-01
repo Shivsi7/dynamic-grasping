@@ -127,6 +127,52 @@ def plot(summary: pd.DataFrame, out: Path, n_scenes: int, x: str = "k") -> None:
     fig.savefig(out, dpi=150)
     print(f"figure: {out}")
 
+def regime_plot(summary: pd.DataFrame, out: Path, n_scenes: int) -> None:
+    """Regime map: for every (compute cost k, prediction error eps) cell measured for all controllers, the best
+    controller (cell colour + letter), its mean success and its margin over the runner-up."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import to_rgba
+
+    n_ctrl = summary.controller.nunique()
+    cells = {}
+    for (k, eps), g in summary.groupby(["k", "eps"]):
+        if g.controller.nunique() < n_ctrl:
+            continue
+        g = g.sort_values("success", ascending=False)
+        cells[(k, eps)] = (g.iloc[0], g.iloc[1])
+    # keep the grid proper: levels measured along only one axis (the single-variable sweeps) are left to the curves
+    ks = sorted({k for k, _ in cells if len({e for kk, e in cells if kk == k}) > 1})
+    es = sorted({e for _, e in cells if len({k for k, ee in cells if ee == e}) > 1})
+    cells = {(k, e): v for (k, e), v in cells.items() if k in ks and e in es}
+    fig, ax = plt.subplots(figsize=(1.6 * len(ks) + 1.2, 1.1 * len(es) + 1.2))
+    for i, eps in enumerate(es):
+        for j, k in enumerate(ks):
+            if (k, eps) not in cells:
+                continue
+            best, second = cells[(k, eps)]
+            c, _ = STYLES.get(best.controller, ("k", "x"))
+            ax.add_patch(plt.Rectangle((j, i), 1, 1, facecolor=to_rgba(c, 0.35), edgecolor="white", lw=2))
+            ax.text(j + 0.5, i + 0.5, f"{best.controller.split()[0]} {100 * best.success / n_scenes:.0f}%\n"
+                    f"+{100 * (best.success - second.success) / n_scenes:.0f} vs {second.controller.split()[0]}",
+                    ha="center", va="center", fontsize=8)
+    ax.set_xlim(0, len(ks)); ax.set_ylim(0, len(es))
+    ax.set_xticks([j + 0.5 for j in range(len(ks))])
+    ax.set_xticklabels([("free" if k == 0 else f"{k:g}") for k in ks])
+    ax.set_yticks([i + 0.5 for i in range(len(es))])
+    ax.set_yticklabels([("exact" if e == 0 else f"{e:g}") for e in es])
+    ax.set_xlabel("compute cost k (x wall time charged to the clock)")
+    ax.set_ylabel("prediction error eps")
+    ax.set_title(f"Best controller per regime (held-out set, {n_scenes} scenes, mean of repeats)", fontsize=10)
+    ax.tick_params(length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150)
+    print(f"figure: {out}")
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -134,6 +180,7 @@ def main():
     ap.add_argument("--out", default=None, help="figure path (default: <root>/<x>_sweep.png)")
     ap.add_argument("--x", default="k", choices=["k", "eps"], help="x axis of the figure (the other variable at its reference)")
     ap.add_argument("--table", default=None, help="write the summary table to this CSV")
+    ap.add_argument("--regime", default=None, help="write the regime-map figure (best controller per (k, eps) cell) here")
     args = ap.parse_args()
     root = Path(args.root)
     df = load(root)
@@ -153,6 +200,8 @@ def main():
                     cells.append(f"k={k:g}: {best.controller.split()[0]} {best.success:.1f}")
             print(f"  eps={eps:g}: " + " | ".join(cells))
     plot(summary, Path(args.out) if args.out else root / f"{args.x}_sweep.png", int(summary.n_scenes.max()), args.x)
+    if args.regime:
+        regime_plot(summary, Path(args.regime), int(summary.n_scenes.max()))
 
 
 if __name__ == "__main__":
