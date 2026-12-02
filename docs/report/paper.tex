@@ -577,7 +577,7 @@ Fig.~\ref{fig:examples} shows held-out scenes in which the methods differ.
 \textbf{Whether (B)'s abstentions are correct.} To tell whether (B) missed grasps that were possible, we
 certified each held-out scene it did not grasp (Table~\ref{tab:cert}). An exhaustive goal search (dense
 intercept times, many IK seeds and elbow postures, (B)'s grasp candidates and tail) tests whether any goal
-exists; an \emph{oracle}, the same planner with 20$\times$ the compute and planning time free, tests
+exists; an \emph{oracle}, the same planner with 20$\times$ the compute and no planning delay, tests
 whether a plan to one exists; repeating the oracle at higher acceleration limits gives the acceleration a
 scene needs. In 7 scenes no goal exists at all, and in 6 more goals exist but even the oracle finds no
 plan within (B)'s limits (two become possible at $1.33\times$ its acceleration). At most 67 of the 80
