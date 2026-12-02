@@ -689,14 +689,14 @@ tried delayed the collapse and none prevented it.
 \subsection{Q3: Success against the cost of computation}
 \label{sec:q3}
 
-\begin{figure}[t]
+\begin{figure*}[t]
   \centering
-  \includegraphics[width=\columnwidth]{compute_sweep.png}
+  \includegraphics[width=0.8\textwidth]{compute_sweep.png}
   \caption{Success and collisions on the 80 held-out scenes against the compute cost $k$ (mean and s.d.\
   over ten repeats; $k=0$: computation free; $k=1$: the cluster in real time). The planners are told about
   the slowdown: (B) searches $1/k$ of the wall time per plan, (C) starts planning $k$ times earlier.}
   \label{fig:compute}
-\end{figure}
+\end{figure*}
 
 We scale every controller's measured compute time by $k\in\{0, 0.5, 1, 2, 4, 8\}$ before charging it to
 the clock, on the 80 held-out scenes, ten repeats per point (Fig.~\ref{fig:compute}). Both planners budget
@@ -744,15 +744,15 @@ the planners by about the margin that separates them on this benchmark.
 \subsection{Q4: Success against the accuracy of the forecast}
 \label{sec:q4}
 
-\begin{figure}[t]
+\begin{figure*}[t]
   \centering
-  \includegraphics[width=\columnwidth]{prediction_sweep.png}
+  \includegraphics[width=0.8\textwidth]{prediction_sweep.png}
   \caption{Success and collisions on the 80 held-out scenes against the prediction error $\varepsilon$
   (real-time compute; mean and s.d.\ over ten repeats, the repeat index also seeding the forecast error).
   The planners lose a quarter of their successes at $\varepsilon=0.05$ and half at $0.1$; (B)'s losses are
   timeouts, (C)'s are collisions.}
   \label{fig:prediction}
-\end{figure}
+\end{figure*}
 
 We now perturb the forecast as defined in Sec.~\ref{sec:problem}, with $\varepsilon\in\{0.02, 0.05, 0.1,
 0.2, 0.4\}$ at $k=1$ (Fig.~\ref{fig:prediction}, Table~\ref{tab:sweep}). Our pre-stated prediction was
