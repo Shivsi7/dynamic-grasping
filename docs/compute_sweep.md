@@ -124,7 +124,7 @@ eps in {0.05, 0.2}, with the eps = 0 row and the k = 1 column from RQ2 and RQ3. 
 Paired per-scene sign tests against (k = 1, eps = 0) of the same repeat, as in RQ2. Smoke test before submission
 (2 scenes, eps = 0.2): (A) 2/2, (C) 1/2, (B) 0/2 (both timeouts); eps = 0 reproduces RQ2 exactly.
 
-## Result (2026-12-01; 439 of 440 runs, (C) at k = 0, eps = 0.2 has 9 repeats until job 31203843 finishes)
+## Result (2026-12-01; all 440 runs)
 
 Mean successes of 80 (s.d. over 10 repeats); paired sign test against (k = 1, eps = 0) of the same repeat.
 
@@ -160,7 +160,7 @@ observes `t_enter − t` and `t_exit − t` and otherwise the present; it is the
 |---|---|---|---|---|
 | eps = 0 | **(C) 71.6**, (D) 65.0, (B) 63.9, (A) 51.0 | **(C) 66.1**, (D) 62.0, (B) 56.7, (A) 52.0 | **(D) 62.0**, (C) 59.3, (A) 52.2, (B) 44.9 | **(D) 61.9**, (A) 53.9, (B) 28.9, (C) 20.7 |
 | eps = 0.05 | **(D) 64.5**, (C) 52.7, (A) 51.4, (B) 45.8 | **(D) 64.1**, (A) 52.0, (C) 50.2, (B) 44.4 | **(D) 64.1**, (A) 52.2, (B) 40.8, (C) 38.8 | **(D) 64.2**, (A) 52.2, (B) 29.3, (C) 13.6 |
-| eps = 0.2 | **(D) 60.7**, (A) 48.7, (B) 16.8, (C) 15.7 | **(D) 60.4**, (A) 48.6, (B) 16.9, (C) 15.3 | **(D) 60.4**, (A) 48.9, (B) 16.2, (C) 11.9 | **(D) 60.6**, (A) 49.4, (B) 10.5, (C) 4.4 |
+| eps = 0.2 | **(D) 60.7**, (A) 48.7, (B) 16.8, (C) 15.3 | **(D) 60.4**, (A) 48.6, (B) 16.9, (C) 15.3 | **(D) 60.4**, (A) 48.9, (B) 16.2, (C) 11.9 | **(D) 60.6**, (A) 49.4, (B) 10.5, (C) 4.4 |
 
 Deliberation wins in exactly the corner predicted, and the corner is smaller than predicted: the optimizer is the
 best controller only with an exact forecast and compute at or below real-time cost (and still at eps = 0.02, by
