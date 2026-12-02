@@ -87,7 +87,7 @@ about the margin that separates them on this benchmark.
 
 # Prediction error as an independent variable (RQ3) and the compute x prediction regime map (RQ4)
 
-*Pre-registered 2026-11-30 (before any result was seen); jobs `pred_{A,B,C,D}_r0..r9` on ORCD. Same scripts, levels
+*Not pre-registered: this text was committed on 2026-12-01, after the jobs had finished and after a 2-scene smoke test. Jobs `pred_{A,B,C,D}_r0..r9` on ORCD. Same scripts, levels
 `e<E>` and `k<K>_e<E>`. Figures: `docs/figures/prediction_sweep.png`, `docs/figures/regime_map.png`; table: `docs/report/data/sweep_summary.csv`.*
 
 ## Question and hypothesis

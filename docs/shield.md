@@ -27,7 +27,7 @@ times Jacobian `a_i`, the world point's normal velocity `vn_i`) at the current c
 at t, t + h/2 and t + h. The acceleration and velocity bounds make the filtered step one the action processor executes
 unchanged, so the policy's own velocity ramp, joint-limit handling and gripper command are untouched. Gripper-object
 pairs are not constrained (the same exception (A) has), so the shield never stops the grasp. OSQP solves the QP in
-about a millisecond; the shield's wall time is measured like every controller's. The policy was trained without the
+a few milliseconds (a filtered decision: median 4.0 ms, p99 9.3 ms); the shield's wall time is measured like every controller's. The policy was trained without the
 shield and is run behind it only at evaluation.
 
 ## Choosing the clearance and rate (not on the held-out set)
@@ -47,10 +47,23 @@ cluster at real time with the 214-scene protocol. Rule: most successes, ties bro
 | 1 cm, 6/s, 0.1 s | 71 | 3 | 6 | 0 |
 
 Every setting keeps all 65 of the plain policy's successes except the 3 cm one. The default is 2 cm, 4/s, 0.2 s.
-The held-out set was run with three of these settings before the tuning set existed (`results/sweep/rlshield_*/r101-103`);
+The held-out set was run with three of these settings before the tuning set existed, including the chosen one (`results/sweep/rlshield_*/r101-103`);
 those runs are kept as a diagnostic and were not used for the choice.
 
 ## Result
 
-*Pending: the held-out set at the regime-map points (10 repeats, `shsw_r0..9`), the 214-scene protocol
-(`eval_shield`), and the second-scene-set check of (A), (B), (C) on the tuning set (`tune2_*`).*
+**214 scenes** (`eval_shield`, one run on a cluster node): 193 successes, 2 collisions, 14 timeouts, 5 drops. Plain policy:
+193 / 17 / 1 / 3. By set, shield: dev 17/20, grids 112/114, held-out 64/80.
+
+**Held-out set, ten repeats** (`shsw_r0..9`, mean successes of 80; delay scale k, exact predictions):
+
+| k | 0 | 0.5 | 1 | 2 | 4 | 8 |
+|---|---|---|---|---|---|---|
+| plain policy | 65.0 | 62.0 | 62.0 | 62.0 | 61.9 | 60.9 |
+| shield | 67.0 | 65.0 | 65.0 | 64.4 | 61.1 | 50.2 |
+
+At k = 1 the shield has 2 collisions (plain 15), 10 timeouts (1) and 3 drops (2). The +3 successes have a 95% bootstrap
+interval over scenes of -1 to 8. At k = 8 the shield is 10.7 scenes behind the plain policy (4.4 to 17.4); it drops the
+object in 16.5 scenes against 3.0. The cause was not isolated.
+
+Not analysed here: the second-scene-set check of (A), (B), (C) on the tuning set (`tune2_*`, finished on the cluster).
