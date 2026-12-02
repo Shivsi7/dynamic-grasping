@@ -450,8 +450,10 @@ policy keeps deciding, and a filter keeps its command out of the obstacles' way.
 replaces the end-of-step joint velocity the policy proposes, $v_{\text{pol}}$, by the nearest velocity that
 satisfies (A)'s velocity-damper constraints (\ref{eq:qp}) against the world predicted over the next 0.2\,s,
 \begin{equation}
-\min_{v,\,s\ge0}\ \lVert v - v_{\text{pol}}\rVert^2 + 100\textstyle\sum_i s_i + 1000\lVert s\rVert^2
-\quad\text{s.t.}\quad n_i^\top J_{r,i}\,v + s_i \ge -\xi(\phi_i - d_i) + n_i^\top v_{w,i},
+\begin{aligned}
+\min_{v,\,s\ge0}\ & \lVert v - v_{\text{pol}}\rVert^2 + 100\textstyle\sum_i s_i + 1000\lVert s\rVert^2\\
+\text{s.t.}\ & n_i^\top J_{r,i}\,v + s_i \ge -\xi(\phi_i - d_i) + n_i^\top v_{w,i},
+\end{aligned}
 \label{eq:shield}
 \end{equation}
 within the step's acceleration and velocity limits, so the action processor executes the result unchanged. The
