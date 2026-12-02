@@ -102,24 +102,16 @@ to move at a speed off by a random factor, and the error grows with how far ahea
 These two variables turn one benchmark number per method into a map of the conditions under which each
 method should be used.
 
-The paper is organised around five questions, each answered in Sec.~\ref{sec:results}.
+The paper is organised around four questions, each answered in Sec.~\ref{sec:results}.
 \begin{enumerate}
-  \item[Q1] Under the standard protocol, with computation charged at real time and an exact forecast of
-    the moving bodies, how often does each of the four architectures succeed on a fixed set of scenes, and
-    through which failure modes (collision, timeout, drop) does each lose the scenes it does not solve?
-  \item[Q2] Can the distilled policy be improved beyond its PPO fine-tuning by an off-policy actor-critic
-    that reuses the demonstrations and the policy's own experience, and if the max-Q actor update fails,
-    is the failure attributable to the actor update itself or to the warm-up, regularisation and critic
-    around it?
-  \item[Q3] How does each architecture's success change as its measured computation is charged against
-    the simulated clock at a varying rate, from the free-computation assumption of standard benchmarks to
-    several times real time, and at what rate does the ranking of the architectures change?
-  \item[Q4] How does each architecture's success change as the forecast of the moving bodies' speeds is
-    perturbed by a random error of growing magnitude, with the present kept exact, and through which
-    failure mode does each architecture degrade?
-  \item[Q5] Over the joint range of computation charge and forecast error, in which regions is each
-    architecture the most successful, and how does the benefit of free computation to the planning
-    architectures depend on the accuracy of the forecast?
+  \item[Q1] How do the four approaches perform relative to each other on the same scenes, and how does
+    each one fail?
+  \item[Q2] How does each approach's success change when its computation is charged against the clock at
+    a varying rate, and where does the ranking change?
+  \item[Q3] How does each approach's success change as the error in its forecast of the moving bodies
+    grows, and through which failure mode?
+  \item[Q4] Over computation rate and forecast error together, where is each approach the most
+    successful, and do the two effects interact?
 \end{enumerate}
 
 The contributions are (i) a Drake benchmark for dynamic grasping among moving obstacles, with a seeded scene
@@ -484,7 +476,7 @@ steps, selected on Train-500, and finally evaluated on the 214 scenes with the p
 \section{Results}
 \label{sec:results}
 
-\subsection{Q1: Success and failure modes under the standard protocol}
+\subsection{Q1: Relative performance and failure modes}
 \label{sec:q1}
 
 \begin{table}[t]
@@ -647,7 +639,7 @@ Fig.~\ref{fig:examples} shows held-out scenes in which the methods differ.
   \label{fig:ppo}
 \end{figure}
 
-\subsection{Q2: Off-policy fine-tuning of the distilled policy}
+\subsection{Off-policy fine-tuning of the policy}
 \label{sec:q2}
 
 With a max-Q actor it cannot, and the critics show why. In every configuration we tried,
@@ -681,7 +673,7 @@ lack, and an update that leaves them is inaccurate at the scale this task tolera
 policy further would need a better teacher or a wider demonstration set. We did not run a full offline-RL recipe with a long offline phase before going online; the safeguards we
 tried delayed the collapse and none prevented it.
 
-\subsection{Q3: Success as a function of the computation charge}
+\subsection{Q2: Success as a function of the computation charge}
 \label{sec:q3}
 
 \begin{figure*}[t]
@@ -736,7 +728,7 @@ the planners by about the margin that separates them on this benchmark.
   \end{tabular}
 \end{table}
 
-\subsection{Q4: Success as a function of forecast error}
+\subsection{Q3: Success as a function of forecast error}
 \label{sec:q4}
 
 \begin{figure*}[t]
@@ -779,7 +771,7 @@ its robustness is not the product of training under noise. It generalises worse 
 distilled from (Sec.~\ref{sec:q1}), but it does not depend on the forecast that the optimizer executes
 against.
 
-\subsection{Q5: The joint effect of computation charge and forecast error}
+\subsection{Q4: The joint effect of computation charge and forecast error}
 \label{sec:q5}
 
 \begin{figure}[t]
