@@ -26,7 +26,7 @@
 
 \begin{document}
 
-\title{Grasping a Moving Object Among Moving Obstacles:\\Four Controllers, and When Deliberation Pays}
+\title{Grasping a Moving Object Among Moving Obstacles:\\How Four Controllers Depend on Computation Time and Forecast Accuracy}
 
 \author{\IEEEauthorblockN{Eli Olcott, Victor Conchello Vendrell, Shivam Singhal}
 \IEEEauthorblockA{6.4212 Robotic Manipulation, Fall 2026}}
@@ -83,7 +83,7 @@ default and later ask how much each controller depends on it.
 \end{figure*}
 
 The classical families of manipulation control strike the balance between reacting and planning
-differently, and each choice has a cost. A reactive controller decides at every step from the current
+differently, and each choice has a drawback. A reactive controller decides at every step from the current
 state and a short look-ahead; it is fast and never stale, but it is local. A
 sampling-based planner that searches in space-time can go around an obstacle that must be gone around,
 and can replan as it goes, but every plan takes hundreds of milliseconds. A trajectory optimizer finds
@@ -104,12 +104,22 @@ method should be used.
 
 The paper is organised around five questions, each answered in Sec.~\ref{sec:results}.
 \begin{enumerate}
-  \item[Q1] Which controller succeeds most often under the standard protocol, and how does each one
-    fail?
-  \item[Q2] Can the learned policy be improved further by off-policy fine-tuning on its own experience?
-  \item[Q3] How does each controller's success depend on the cost of its computation?
-  \item[Q4] How does each controller's success depend on the accuracy of its forecast of the moving world?
-  \item[Q5] Across both, when does deliberation pay?
+  \item[Q1] Under the standard protocol, with computation charged at real time and an exact forecast of
+    the moving bodies, how often does each of the four architectures succeed on a fixed set of scenes, and
+    through which failure modes (collision, timeout, drop) does each lose the scenes it does not solve?
+  \item[Q2] Can the distilled policy be improved beyond its PPO fine-tuning by an off-policy actor-critic
+    that reuses the demonstrations and the policy's own experience, and if the max-Q actor update fails,
+    is the failure attributable to the actor update itself or to the warm-up, regularisation and critic
+    around it?
+  \item[Q3] How does each architecture's success change as its measured computation is charged against
+    the simulated clock at a varying rate, from the free-computation assumption of standard benchmarks to
+    several times real time, and at what rate does the ranking of the architectures change?
+  \item[Q4] How does each architecture's success change as the forecast of the moving bodies' speeds is
+    perturbed by a random error of growing magnitude, with the present kept exact, and through which
+    failure mode does each architecture degrade?
+  \item[Q5] Over the joint range of computation charge and forecast error, in which regions is each
+    architecture the most successful, and how does the benefit of free computation to the planning
+    architectures depend on the accuracy of the forecast?
 \end{enumerate}
 
 The contributions are (i) a Drake benchmark for dynamic grasping among moving obstacles, with a seeded scene
@@ -230,7 +240,7 @@ Fig.~\ref{fig:architecture} shows the shared system. All four controllers implem
 kinematic copy of the Drake scene in which every obstacle, the cart and the target are placed at their
 predicted poses at a queried time $t$, so that signed distances between the robot at $q$ and the world at
 $t$ are available for any $(q, t)$. For each controller we state the design choice, the mechanisms
-that follow from it, and its cost. The full formulations, with every parameter value, are in
+that follow from it, and its drawback. The full formulations, with every parameter value, are in
 App.~\ref{app:methods}.
 
 \begin{figure}[t]
@@ -328,8 +338,7 @@ replaces sub-paths with straight edges while keeping the knot times, so the arri
 \textbf{Goals.} Intercept times span from 0.5\,s before the object becomes reachable until the tail no
 longer fits in the episode. IK families are seeded with their own solution at the previous $T$, so each
 family is a consistent arm posture. When a pre-grasp or tail collides, the planner searches the elbow's
-self-motion, the one-dimensional null space of the gripper pose, since obstacles mostly meet the elbow
-rather than the hand. Grasp candidates are top-down along both horizontal axes and tilted by $\pm35^\circ$.
+self-motion, the one-dimensional null space of the gripper pose, since obstacles mostly meet the elbow, not the hand. Grasp candidates are top-down along both horizontal axes and tilted by $\pm35^\circ$.
 
 \textbf{Executable motion.} A space-time plan cannot be retimed afterwards, for instance by
 TOPP-RA~\cite{pham2018toppra}, because obstacle avoidance depends on its timing. The executed motion is
@@ -475,7 +484,7 @@ steps, selected on Train-500, and finally evaluated on the 214 scenes with the p
 \section{Results}
 \label{sec:results}
 
-\subsection{Q1: Which controller, and how does each fail?}
+\subsection{Q1: Success and failure modes under the standard protocol}
 \label{sec:q1}
 
 \begin{table}[t]
@@ -638,7 +647,7 @@ Fig.~\ref{fig:examples} shows held-out scenes in which the methods differ.
   \label{fig:ppo}
 \end{figure}
 
-\subsection{Q2: Can the policy be fine-tuned off-policy?}
+\subsection{Q2: Off-policy fine-tuning of the distilled policy}
 \label{sec:q2}
 
 With a max-Q actor it cannot, and the critics show why. In every configuration we tried,
@@ -672,7 +681,7 @@ lack, and an update that leaves them is inaccurate at the scale this task tolera
 policy further would need a better teacher or a wider demonstration set. We did not run a full offline-RL recipe with a long offline phase before going online; the safeguards we
 tried delayed the collapse and none prevented it.
 
-\subsection{Q3: Success against the cost of computation}
+\subsection{Q3: Success as a function of the computation charge}
 \label{sec:q3}
 
 \begin{figure*}[t]
@@ -702,7 +711,7 @@ across the ten repeats, (C) does worse on 96 scene-repeat pairs and better on 28
 $p<0.001$), and the policy, unchanged, overtakes the optimizer it was distilled from. By $k=4$ the reactive controller beats both
 planners. (B) degrades more gently than (C) at first and then as steeply; at $k=8$ both are below 10.
 
-The cost of assuming free compute can be read off the curves. From $k=1$ to $k=0$, (B) gains 7.2 scenes,
+The effect of assuming free compute can be read off the curves. From $k=1$ to $k=0$, (B) gains 7.2 scenes,
 (C) 5.5 and (D) 3; the planners' margin over the policy, $+7$ for (C) at $k=0$, is $+4$ at $k=1$ and $-3$
 at $k=2$. A comparison of planners against a learned policy that does not charge for compute overstates
 the planners by about the margin that separates them on this benchmark.
@@ -727,7 +736,7 @@ the planners by about the margin that separates them on this benchmark.
   \end{tabular}
 \end{table}
 
-\subsection{Q4: Success against the accuracy of the forecast}
+\subsection{Q4: Success as a function of forecast error}
 \label{sec:q4}
 
 \begin{figure*}[t]
@@ -770,37 +779,35 @@ its robustness is not the product of training under noise. It generalises worse 
 distilled from (Sec.~\ref{sec:q1}), but it does not depend on the forecast that the optimizer executes
 against.
 
-\subsection{Q5: When does deliberation pay?}
+\subsection{Q5: The joint effect of computation charge and forecast error}
 \label{sec:q5}
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{regime_map.png}
   \caption{Best controller per regime on the 80 held-out scenes (mean of ten repeats), with its success
-  and its margin over the runner-up. The optimizer wins only with an exact forecast and compute at or
+  and its margin over the second best. The optimizer is best only with an exact forecast and compute at or
   below real-time cost; with a 5\% forecast error the policy is best in every cell.}
   \label{fig:regime}
 \end{figure}
 
 Crossing the two axes, $k\in\{0, 1, 2, 4\}$ with $\varepsilon\in\{0, 0.05, 0.2\}$, gives the regime map of
-Fig.~\ref{fig:regime}. Deliberation wins only in the predicted corner, and that corner is smaller than we expected. The optimizer is the best controller only with an exact forecast and compute at or below
-real-time cost (and still at $\varepsilon=0.02$, by 2 scenes). With a 5\% forecast error the policy wins
-at every compute cost including free, by 12--15 scenes of 80; with a 20\% error the reactive controller is
-second everywhere and the planners are last. The two effects compound. Free compute is
-worth 7.2 scenes to (B) and 5.5 to (C) with an exact forecast, 1.4 and 2.5 at $\varepsilon=0.05$, and
-nothing at $\varepsilon=0.2$: computation helps only when
+Fig.~\ref{fig:regime}. The deliberative methods are best only in the predicted corner, and that corner is smaller than we expected. The optimizer is the best controller only with an exact forecast and compute at or below
+real-time cost (and still at $\varepsilon=0.02$, by 2 scenes). With a 5\% forecast error the policy is best at every compute cost including free, by 12--15 scenes of 80; with a 20\% error the reactive controller is
+second everywhere and the planners are last. The two effects compound. Free compute adds 7.2 scenes for (B) and 5.5 for (C) with an exact forecast, 1.4 and 2.5 at
+$\varepsilon=0.05$, and none at $\varepsilon=0.2$: computation helps only when
 the forecast it works from is accurate. The standard benchmark setting, free compute and an exact forecast, is the single cell of the map in
 which the ranking is (C) $>$ (D) $>$ (B) $>$ (A); in 10 of the 12 cells it is (D) $>$ (A) $>$ planners.
 
 \subsection{Back to the design goals}
 
-No method meets all four goals; the sweeps indicate when each one's compromise is acceptable. (B) is the only controller that meets G2 and G3 throughout, at the expense of G1 and G4, and a wrong
+No method meets all four goals; the sweeps indicate when each one's compromise is acceptable. (B) is the only controller that meets G2 and G3 throughout, though it misses G1 and G4, and a wrong
 forecast makes it abstain instead of colliding. (C) comes closest to G1 and violates G2 when its computation runs late or its forecast is
 wrong; it is the right choice only when compute is cheap and the world model good.
 (D) meets G4 and nearly matches (C) on G1, misses G2 on unseen scenes, and is the most robust controller
 to both compute cost and forecast error; its remaining failures
 are collisions, which a planner's collision check could filter. (A) meets G4 only, but is second in most of
-the map. One combination worth building is a fast policy or reactive
+the map. One combination to build next is a fast policy or reactive
 layer for real-time response, with a planner's collision check against the forecast as a safety filter,
 or a planner warm-started by the policy.
 
@@ -834,7 +841,7 @@ online.
 
 We built four controllers for grasping a moving object among moving obstacles and compared them on a
 benchmark that charges computation against the clock and scores to the end of the scene. On that
-benchmark the trajectory optimizer wins narrowly, the policy distilled from it matches it at a thousandth
+benchmark the trajectory optimizer is narrowly the most successful, the policy distilled from it matches it at a thousandth
 of the compute, the space-time planner is the only method that never collides, and the reactive
 controller fails behind obstacles it would have to go around. Off-policy fine-tuning of the policy with a
 max-Q actor collapses in every seed because the critic over-values actions the data do not cover, and the
@@ -845,9 +852,9 @@ time is enough for the policy to overtake the optimizer, and at four times real 
 controller beats both planners. A 5\% error in the predicted speed of the moving bodies costs each
 planner a quarter of its successes, the replanner by abstaining and the optimizer by colliding, while the
 policy and the reactive controller do not move until the error reaches 20\%. The two
-effects compound: free compute is worth 5--7 scenes to the planners with an exact forecast and 1--3 with a
-5\% error. Deliberation is worth its cost only when there is time for it and an accurate forecast to apply
-it to, and the standard benchmark setting is the one cell of the map where both hold. For a designer the map
+effects compound: free compute adds 5--7 scenes for the planners with an exact forecast and 1--3 with a 5\% error.
+Deliberation helps only when there is time for it and an accurate forecast to apply it to, and the standard
+benchmark setting is the one cell of the map where both hold. For a designer the map
 gives the recommendation: the optimizer where compute is cheap and the world model trusted, the policy
 elsewhere, and a planner's collision check as a safety layer in either case.
 
