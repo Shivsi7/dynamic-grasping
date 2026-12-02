@@ -445,6 +445,24 @@ implemented advantage-weighted regression (AWR)~\cite{peng2019awr,nair2020awac}:
 an actor update that regresses onto the batch's own actions weighted by $\exp(A/0.2)$, which cannot
 move the policy toward actions absent from the data. Everything else is shared.
 
+\textbf{Safety filter (D+A).} Since the policy's failures are collisions, we also built the structural remedy: the
+policy keeps deciding, and a filter keeps its command out of the obstacles' way. Every policy step, the shield
+replaces the end-of-step joint velocity the policy proposes, $v_{\text{pol}}$, by the nearest velocity that
+satisfies (A)'s velocity-damper constraints (\ref{eq:qp}) against the world predicted over the next 0.2\,s,
+\begin{equation}
+\min_{v,\,s\ge0}\ \lVert v - v_{\text{pol}}\rVert^2 + 100\textstyle\sum_i s_i + 1000\lVert s\rVert^2
+\quad\text{s.t.}\quad n_i^\top J_{r,i}\,v + s_i \ge -\xi(\phi_i - d_i) + n_i^\top v_{w,i},
+\label{eq:shield}
+\end{equation}
+within the step's acceleration and velocity limits, so the action processor executes the result unchanged. The
+constraint rows are the ones (A) builds, from the same collision world; gripper--object pairs are exempt, as in (A),
+so the filter never stops the grasp. OSQP solves (\ref{eq:shield}) in about a millisecond per policy step. The
+policy is trained without the filter and run behind it only at evaluation. (A)'s own clearance and rate (4\,cm,
+$\xi=2$) turn most of the policy's collisions into timeouts, because its learned paths pass about 3\,cm from
+obstacles; we therefore chose the clearance $d_i=2$\,cm and $\xi=4\,\text{s}^{-1}$ on a separate tuning set of
+80 scenes from the held-out generator at a new seed, by most successes and then fewest collisions, and touched the
+held-out set only afterwards.
+
 % ---------------------------------------------------------------------------------------------------
 \section{Experimental Setup}
 \label{sec:setup}
@@ -570,7 +588,9 @@ obstacles that must be gone around; it grasps 2 of the 18 pillar scenes, against
 fails G3 even when it succeeds. The policy (D) recovers 193 of (C)'s 195 successes at about 1/1200 of
 its compute per decision; it is the best method on the preset grids (113 of 114), which resemble its
 training blockers, and falls behind both planners on the held-out set (62), where 15 of its 18 failures
-are collisions. A controller with no obstacle avoidance grasps 35 of the 80 held-out scenes and collides in
+are collisions. The single runs of Table~\ref{tab:success} vary by a few scenes between runs; on the held-out
+set the ranking is replicated by the ten cluster repeats of Sec.~\ref{sec:q2} at real time, (C) $66.1\pm1.7$,
+(D) $62.0\pm0.0$, (B) $56.7\pm3.4$, (A) $52.0\pm0.0$, with every gap significant in the paired test. A controller with no obstacle avoidance grasps 35 of the 80 held-out scenes and collides in
 40 (Naive, Table~\ref{tab:success}), which is the floor every controller is measured against.
 Fig.~\ref{fig:examples} shows held-out scenes in which the methods differ.
 
@@ -840,6 +860,8 @@ observing the present, or errors that shrink as a body is observed for longer.
 or shortened its horizon with $\varepsilon$ would do better than the ones measured here; we report the architectures as built, and making (B) robust to forecast error is a design change we did not make.
 (iii) \emph{No perception.} The object's pose, identity and geometry are known, and the present is exact.
 (iv) \emph{Simulation only}, with a rigid model of the held object (no slip in (B)'s checks).
+(iv$'$) \emph{One training run.} The policy was trained once; its 42.7M steps on 400 cores were not repeated
+with other seeds, so the variance of the training procedure itself is unmeasured.
 (v) \emph{Goal coverage.} 13 of (B)'s 17 held-out misses have no goal or no plan in its grasp model;
 more grasp types and a shorter grasp tail at high cart speeds would help.
 (vi) \emph{Compute.} (B) spends about 70\,$\mu$s per state check, and 4 of its held-out misses are
