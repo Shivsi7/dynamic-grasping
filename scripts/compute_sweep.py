@@ -64,6 +64,9 @@ def make_controller(name: str, scale: float):
     if name.startswith("rl:"):
         from dyngrasp.rl.controller import RLController
         return RLController(name[3:])
+    if name.startswith("rlshield:"):  # (D) behind (A)'s velocity-damper filter
+        from dyngrasp.rl.shield import ShieldedRLController
+        return ShieldedRLController(name[9:])
     raise ValueError(f"unknown controller {name!r}")
 
 
