@@ -35,24 +35,22 @@
 
 % ---------------------------------------------------------------------------------------------------
 \begin{abstract}
-A robot arm that picks an object off a conveyor while other things move through its workspace must be in
-the right place at the right time, and nowhere an obstacle will be. We build and compare four controllers
-for this task in simulation, with a 7-DoF KUKA iiwa and a WSG gripper grasping a YCB object from a moving
-carrier while up to four obstacles cross: a reactive quadratic program with velocity dampers, a space-time
-RRT-Connect planner that replans every 0.5\,s, a space-time trajectory optimizer that plans the whole grasp
-once, and a neural policy distilled from the optimizer by behavior cloning and DAgger and fine-tuned with
-PPO. All four run on one harness in which a controller's computation time is charged against the simulated
-clock and an episode counts as a success only if the object is still held when the scene ends. On 214 fixed
-scenes the optimizer succeeds in 91\%, the policy in 90\% at about 1/1200 of the optimizer's compute per
-decision, the planner in 81\% with no collisions, and the reactive controller in 62\%. We then vary the two
-assumptions this ranking rests on. Charging computation at twice real time is enough for the policy to
-overtake the optimizer it was distilled from, and at four times real time the reactive controller beats
-both planners. A 5\% error in the predicted speed of the moving bodies costs each planner a quarter of its
-successes, the replanner by timing out and the optimizer by colliding, while the policy and the reactive
-controller are unaffected until the error reaches 20\%. Across the grid of compute cost and prediction
-error, the optimizer is the best controller only with an exact forecast and compute at real-time cost or
-cheaper. Off-policy fine-tuning of the policy with a max-Q actor collapses in ten of ten seeds; an
-advantage-weighted update is stable in ten of ten but does not improve on PPO.
+A robot arm that picks an object from a conveyor while other bodies move through its workspace must reach
+the object at the right place and time without being anywhere an obstacle will be. We implement four
+controllers for this task in simulation, with a KUKA iiwa and a WSG gripper grasping a YCB object from a
+moving carrier while up to four obstacles cross: a reactive quadratic program with velocity dampers, a
+space-time RRT-Connect planner that replans every 0.5\,s, a space-time trajectory optimizer, and a neural
+policy distilled from the optimizer and fine-tuned with PPO. All four run on one harness that charges a
+controller's computation time against the simulated clock and counts an episode as a success only if the
+object is still held when the scene ends. On 214 scenes the optimizer succeeds in 91\%, the policy in 90\%
+at 1.2\,ms per decision against the optimizer's 1.5\,s per plan, the planner in 81\% with no collisions, and
+the reactive controller in 62\%. We then vary the two assumptions behind this ranking. Charging computation
+at twice real time lets the policy overtake the optimizer. A 5\% error in the predicted speed of the moving
+bodies costs each planner a quarter of its successes, the replanner by timing out and the optimizer by
+colliding, while the policy and the reactive controller are unaffected until the error reaches 20\%. Across
+the grid of compute cost and prediction error, the optimizer is the best choice only with an exact forecast
+and compute at real-time cost or cheaper. Off-policy fine-tuning of the policy with a max-Q actor collapses
+in ten of ten seeds; an advantage-weighted update is stable but does not improve on PPO.
 \end{abstract}
 
 % ---------------------------------------------------------------------------------------------------
@@ -62,8 +60,8 @@ A manipulator that picks from a moving conveyor, hands an object to a person, or
 machine faces two motions at once. The object it wants is moving, so the grasp has a place and a time.
 The things it must avoid are moving too, so a configuration that is free now may be occupied when the arm
 gets there, and one that is blocked now may be free by then. Time is part of the plan, not a parameter
-applied afterwards. A third motion is easy to forget: the controller's own computation takes time, during
-which the scene keeps moving. A plan computed for the world as it was when planning started is executed in
+applied afterwards. Computation adds a third motion: the controller's own thinking takes time, during which
+the scene keeps moving. A plan computed for the world as it was when planning started is executed in
 the world as it is when planning ends.
 
 We study this problem in simulation (Fig.~\ref{fig:teaser}). A KUKA iiwa with a Schunk WSG gripper must
@@ -114,18 +112,11 @@ The paper is organised around five questions, each answered in Sec.~\ref{sec:res
   \item[Q5] Across both, when does deliberation pay?
 \end{enumerate}
 
-In brief: the optimizer wins the benchmark narrowly over the policy distilled from it (195 and 193 of 214),
-the space-time planner is the only method with no collisions, and the reactive controller fails behind
-obstacles it would have to go around (Q1). Max-Q fine-tuning of the policy collapses in every seed for a
-reason we can name, and the stable alternative matches PPO without beating it (Q2). Charging computation
-at twice real time inverts the ranking of the optimizer and the policy, and at four times real time the
-reactive controller beats both planners (Q3). A 5\% speed error in the forecast costs both planners a
-quarter of their successes, in opposite ways, while the policy and the reactive controller are unaffected
-until the error reaches 20\% (Q4). Deliberation is the best choice only when compute is cheap and the
-forecast exact, which is the one cell of the map the standard benchmark evaluates (Q5).
-
-Our contributions are the benchmark and harness, the four controllers, and this characterisation. The
-code, scenes and data are in the project repository.
+The contributions are (i) a Drake benchmark for dynamic grasping among moving obstacles, with a seeded scene
+generator, preset blocking grids, scoring to the end of the scene, and compute cost and forecast error as
+controlled variables; (ii) four controllers built on one world model and harness; and (iii) the comparison
+of Sec.~\ref{sec:results}, with ten repeats and paired statistics wherever measured latency makes results
+stochastic. Code, scenes and data are in the project repository.
 
 % ---------------------------------------------------------------------------------------------------
 \section{Related Work}
@@ -238,9 +229,9 @@ Fig.~\ref{fig:architecture} shows the shared system. All four controllers implem
 \texttt{Controller} interface, read the same world model, and query the same collision geometry: a
 kinematic copy of the Drake scene in which every obstacle, the cart and the target are placed at their
 predicted poses at a queried time $t$, so that signed distances between the robot at $q$ and the world at
-$t$ are available for any $(q, t)$. Each controller below is described by the design decision it embodies,
-the mechanisms that follow from it, and what it gives up. The full formulations, with every parameter
-value, are in App.~\ref{app:methods}.
+$t$ are available for any $(q, t)$. For each controller we state the design choice, the mechanisms
+that follow from it, and its cost. The full formulations, with every parameter value, are in
+App.~\ref{app:methods}.
 
 \begin{figure}[t]
   \centering
@@ -272,7 +263,7 @@ value, are in App.~\ref{app:methods}.
 
 \subsection{(A) Reactive QP with velocity dampers}
 
-The decision behind (A) is to never plan. Every 10\,ms it solves one quadratic program for the joint
+The reactive controller does not plan. Every 10\,ms it solves one quadratic program for the joint
 velocities $\dot q$ that make the gripper track a target twist $V$: a proportional pull toward the current
 phase's target pose plus the cart's velocity as feedforward. The phases are wait, approach (10\,cm above
 the grasp), descend, close and lift. Obstacle avoidance enters as constraints rather than as a plan. For
@@ -292,14 +283,13 @@ witness point, $d_i$ is 4\,cm for obstacles and 5\,mm for the cart and floor, an
 The pairs are evaluated against the world predicted at $t$, $t+0.1$ and $t+0.2$\,s, so the arm keeps out
 of each obstacle's swept volume over the next 0.2\,s; this is the whole of (A)'s look-ahead. Slacks $s$
 keep the QP feasible when dampers conflict. The QP is built with Drake and solved with
-OSQP~\cite{stellato2020osqp} in about 2\,ms. What (A) gives up is completeness: it is local, so it stalls
-behind an obstacle that must be gone around, and it has no acceleration limits, so its phase transitions
-are abrupt.
+OSQP~\cite{stellato2020osqp} in about 2\,ms. Its limits are those of any local method: it stalls behind an
+obstacle that must be gone around, and since it has no acceleration limits its phase transitions are abrupt.
 
 \subsection{(B) Space-time RRT-Connect}
 
-The decision behind (B) is to search in the space of states $(q, t)$ rather than in configuration space
-(Fig.~\ref{fig:spacetime}), so that a moving obstacle is a static region of the search space and the plan's
+(B) searches in the space of states $(q, t)$ rather than in configuration space
+(Fig.~\ref{fig:spacetime}). A moving obstacle is then a static region of the search space, and the plan's
 timing is what avoids it. A \emph{goal} is a pre-grasp configuration $q_g$, with the gripper 8\,cm back
 along the approach direction, reached at an intercept time $T$; from there a fixed \emph{grasp tail} rides
 along with the object, descends, closes, and lifts it with minimum-jerk profiles.
@@ -361,15 +351,15 @@ ends, keeping the executing trajectory as a prefix. Its budget is 0.25\,s (1.5\,
 is raised when a collision is predicted. If the executing plan becomes unsafe, it tries cheap \emph{escape
 primitives} (brake, go home, swing a joint, fold the arm), then a random-tree escape. After the grasp, the
 arm must end somewhere it can stay safely, or the planner appends a gentle retreat with the object in
-hand. What (B) gives up is speed: each plan takes hundreds of milliseconds, and it only grasps when a goal
-is reachable within its limits. It also inherits a dependence we did not anticipate: although it replans
-from the exact present, its goal and every collision check along the way come from the forecast seconds
-ahead (Sec.~\ref{sec:q4}).
+hand. The cost is speed: each plan takes hundreds of milliseconds, and (B) grasps
+only when a goal is reachable within its limits. It also depends on the forecast more than its replanning
+suggests, since each cycle starts from the exact present but takes its goal and every collision check from
+the forecast seconds ahead (Sec.~\ref{sec:q4}).
 
 \subsection{(C) Space-time trajectory optimization seeded by IK}
 
-The decision behind (C) is to plan the whole grasp once, as a continuous optimization whose constraints
-are evaluated at the time the trajectory reaches each point, and to spend the available time on good
+(C) plans the whole grasp once, as a continuous optimization
+whose constraints are evaluated at the time the trajectory reaches each point, and spends its time on
 initial guesses rather than on replanning. The approach is a clamped cubic B-spline $q(s)=\sum_j b_j(s)P_j$
 executed at $t=t_0+sT$, found by Drake's \texttt{KinematicTrajectoryOptimization}:
 \begin{equation}
@@ -399,14 +389,13 @@ then refine them while time remains, and (C) keeps the lowest-cost plan.
 \textbf{Timing.} Planning starts 2\,s before $t_0$ and the arm holds still meanwhile. A plan that arrives
 late is rejected and redone with 1.5$\times$ the time it took. Without a plan, (C) replans at every update
 until 1.2\,s before the object leaves reach. If an obstacle would hit the parked arm first, a small
-\emph{dodge} optimization moves it out of the way. What (C) gives up is a bound on its own latency: solve
-times are unbounded, so a plan, or even a dodge, can arrive too late, and a trajectory once committed is
-executed against the forecast it was planned with.
+\emph{dodge} optimization moves it out of the way. Its weakness is that solve times are unbounded, so a
+plan, or even a dodge, can arrive too late, and that a trajectory once committed is executed against the
+forecast it was planned with.
 
 \subsection{(D) Learned policy: BC $\to$ DAgger $\to$ PPO}
 
-The decision behind (D) is to move the computation to training time. A $3\times512$ ReLU MLP runs every
-0.1\,s. Its 84 inputs are the exact state: joint positions and commanded velocities, gripper opening and
+(D) moves the computation to training time. A $3\times512$ ReLU MLP runs every 0.1\,s. Its 84 inputs are the exact state: joint positions and commanded velocities, gripper opening and
 pose, the grasp-pose error in the gripper frame, the object's velocity and width, the four nearest
 obstacles (relative position, velocity, half extents, distance to the robot, presence flag), and the times
 until the object enters and leaves reach. It outputs the means of eight Gaussian actions: seven joint
@@ -432,8 +421,8 @@ object's velocity, and terminal rewards ($+1$ success, $-1$ collision or drop, $
 success). Training runs on about 400 CPU workers feeding one GPU learner. The selected checkpoint (42.7M
 environment steps, 3.9\,h) is the best on 500 new scenes from the training mix that were never trained on
 (Train-500); the 214 test scenes play no part in selection. Table~\ref{tab:rl} in the appendix lists the
-schedule and hyperparameters. What (D) gives up is any guarantee: it decides in about a millisecond, but it
-has no collision check and depends on its training distribution.
+schedule and hyperparameters. The policy decides in about a millisecond, has
+no collision check, and is only as good as its training distribution.
 
 \textbf{Off-policy fine-tuning.} PPO is on-policy and discards each batch after use. Since the project had
 4.4M expert transitions and a good starting policy, the natural next step was an off-policy actor-critic
@@ -553,12 +542,12 @@ steps, selected on Train-500, and finally evaluated on the 214 scenes with the p
   \label{fig:outcomes}
 \end{figure}
 
-Table~\ref{tab:success} and Fig.~\ref{fig:outcomes} give the outcomes and Table~\ref{tab:quality} the
-quality of the motion. The optimizer (C) grasps the most scenes (195 of 214) and the fastest (median
-1.60\,s after the object comes into reach), with the lowest clearance of the planners (4.1\,cm) and 9
-collisions. The space-time planner (B) is the only method with no collisions and no drops in all 214
-scenes, and its motion stays at 34\% of the torque limits. Its 41 failures are all timeouts: when it
-cannot find a safe plan it abstains. The reactive controller (A) times out in 71 scenes, mostly behind
+The optimizer (C) grasps the most scenes (195 of 214) and the
+fastest (median 1.60\,s after the object comes into reach), with the lowest obstacle clearance of the
+planners (4.1\,cm) and 9 collisions (Table~\ref{tab:success}, Fig.~\ref{fig:outcomes}; motion quality in
+Table~\ref{tab:quality}). The space-time planner (B) is the only method with no collisions and no drops in
+all 214 scenes, and its motion stays at 34\% of the torque limits. Its 41 failures are all timeouts: when it
+finds no safe plan it abstains. The reactive controller (A) times out in 71 scenes, mostly behind
 obstacles that must be gone around; it grasps 2 of the 18 pillar scenes, against 6 for (B) and 10 for
 (C). Its velocity steps between phases also exceed the torque limits (median peak 2.2$\times$), so (A)
 fails G3 even when it succeeds. The policy (D) recovers 193 of (C)'s 195 successes at about 1/1200 of
@@ -601,13 +590,13 @@ scenes with no goal for (B) it collides rather than abstaining.
   {\footnotesize $^\ast$Two become possible at $1.33\times$ (B)'s acceleration limits.}
 \end{table}
 
-\textbf{How latency shows up.} (B) needs 862\,ms and (C) 1.5\,s per plan, (A) and (D) about a
+\textbf{Late plans.} (B) needs 862\,ms and (C) 1.5\,s per plan, (A) and (D) about a
 millisecond per decision. Because compute costs time, slow plans fail in a recognisable way: 7 of (C)'s 9
 collisions are pillar scenes in which the dodge takes 1.4--20\,s to compute, and in the other two the arm
 is hit while parked as a late first plan arrives (Fig.~\ref{fig:ppo}). Sec.~\ref{sec:q3} makes this
 dependence quantitative.
 
-\textbf{What the learning stages contribute.} Behavior cloning alone reaches 151 successes with 58
+\textbf{Learning stages.} Behavior cloning alone reaches 151 successes with 58
 collisions, the usual symptom of compounding errors away from the expert's states. DAgger barely helps
 (155), while PPO cuts collisions from 58 to 17 and raises Train-500 success from 66\% to 90\%.
 Fig.~\ref{fig:examples} shows held-out scenes in which the methods differ.
@@ -654,36 +643,35 @@ Fig.~\ref{fig:examples} shows held-out scenes in which the methods differ.
 \subsection{Q2: Can the policy be fine-tuned off-policy?}
 \label{sec:q2}
 
-No, not with a max-Q actor, and the reason is visible in the critics. In every configuration we tried,
+With a max-Q actor it cannot, and the critics show why. In every configuration we tried,
 TD3+BC holds the starting policy's validation success (0.86 on the 50 validation scenes) through the 400k
 steps during which only the critics train, and loses it within 30k steps of the actor's release. At the
-release the mean critic value jumps from about 0.2 to 2.0--2.4, far above any return the task can pay
-(terminal rewards are at most $+1$), and online success falls from 0.8 to about 0.1 at the same moment;
-both decay back over the next 400k steps, to a plateau of 0.48--0.58 after 5.8M steps. The spike is the
-signature of the critic over-valuing actions outside the data and the actor chasing them. It survived a
-4$\times$ longer warm-up, a 4$\times$ stronger anchor, a conservative critic with Cal-QL's lower bound,
-and a residual actor whose action change was bounded to 0.1: the anchor-2.0 actor drifted only a third
-as far (mean squared drift 0.009 vs.\ 0.027) and collapsed anyway. The damage is not the distance moved
-but the direction. A systematic drift of this size is already outside the policy's tolerance: the noise
-calibration above puts success at 0.17 for a perturbation of 0.1, so an actor update has to be accurate
-at the 0.01 scale to improve anything, and a freshly released max-Q actor is not.
+release the mean critic value jumps from about 0.2 to above 2, several times the mean return of the data,
+and online success falls from 0.8 to about 0.1 at the same moment; both decay back over the next 400k
+steps, to a plateau of 0.48--0.58 after 5.8M steps. This is the pattern expected when the critic over-values
+actions outside the data and the actor follows them. It survived a 4$\times$ longer warm-up, a 4$\times$
+stronger anchor, a conservative critic with Cal-QL's lower bound, and a residual actor whose action change
+was bounded to 0.1. The anchor-2.0 actor drifted only a third as far (mean squared drift 0.009 vs.\ 0.027)
+and collapsed anyway, so the size of the drift is not what matters. A drift of that size is in any case
+outside the policy's tolerance: the noise calibration above puts success at 0.17 for a perturbation of
+0.1, so an actor update must be accurate at the 0.01 scale to improve anything, and a freshly released
+max-Q actor is not.
 
 Replacing the actor update, and nothing else, removes the collapse. With AWR the actor regresses onto
 actions in the batch and can only re-weight them; validation success never drops below the starting
 policy's, the actor barely moves (drift 0.0005), and the critics stay flat. Over ten seeds per mechanism,
 stopped at the first two validations after the release, the max-Q actor is at $0.16\pm0.05$ in 10 of 10
 seeds (range 0.04--0.22; 0.30--0.56 by 750k steps) and the AWR actor at $0.90\pm0.02$ in 10 of 10 (range
-0.88--0.92); Fisher's exact test on collapse counts gives $p=1.1\cdot10^{-5}$. Stability is not
-improvement, however. The best AWR checkpoint, selected on Train-500 as PPO's was, scores 0.894 against
+0.88--0.92); Fisher's exact test on collapse counts gives $p=1.1\cdot10^{-5}$. Stability did not translate into
+improvement. The best AWR checkpoint, selected on Train-500 as PPO's was, scores 0.894 against
 PPO's 0.902 on those 500 scenes (9 scenes won, 13 lost, sign test $p=0.52$), and 195 against 193 on the
 214 scenes with PPO re-run on the same cluster nodes (4 won, 2 lost, $p=0.69$). Its apparent gain on the
 50 validation scenes (0.86 to 0.94) was selection on a $\pm0.07$ noise floor and did not transfer. After
 4M steps, the only off-policy update that does not destroy the PPO policy has not improved it either.
 
-The engineering reading is that the policy's ceiling is set by its data. An update that stays inside the
-data cannot find what the data do not contain, and an update that leaves it is wrong at the scale this
-task tolerates. A better policy needs a better teacher or a wider demonstration set, not more fine-tuning.
-We did not run a full offline-RL recipe with a long offline phase before going online; the safeguards we
+We read this as a ceiling set by the data: an update confined to the data cannot find what
+the data lack, and an update that leaves them is wrong at the scale this task tolerates. Improving the
+policy further would need a better teacher or a wider demonstration set. We did not run a full offline-RL recipe with a long offline phase before going online; the safeguards we
 tried delayed the collapse and none prevented it.
 
 \subsection{Q3: Success against the cost of computation}
@@ -712,11 +700,11 @@ gain at $k=0$, that (A) and (D) are flat, and that the ranking inverts between $
 hold. The optimizer is the best controller when compute is free (71.6 of 80) and the worst when it costs
 four times real time (20.7); the space-time planner falls from 63.9 to 28.9; the reactive controller stays
 at 51--54 and the policy at 61--65 (Table~\ref{tab:sweep}). The ranking inverts between $k=1$ and $k=2$:
-(C) loses 28 scenes and gains 96 against itself across repeats (paired sign test $p<0.001$), and the policy,
-unchanged, overtakes the optimizer it was distilled from. By $k=4$ the reactive controller beats both
+across the ten repeats, (C) does worse on 96 scene-repeat pairs and better on 28 (paired sign test,
+$p<0.001$), and the policy, unchanged, overtakes the optimizer it was distilled from. By $k=4$ the reactive controller beats both
 planners. (B) degrades more gently than (C) at first and then as steeply; at $k=8$ both are below 10.
 
-The standard benchmark assumption is worth a definite amount. From $k=1$ to $k=0$, (B) gains 7.2 scenes,
+The free-compute assumption can be priced. From $k=1$ to $k=0$, (B) gains 7.2 scenes,
 (C) 5.5 and (D) 3; the planners' margin over the policy, $+7$ for (C) at $k=0$, is $+4$ at $k=1$ and $-3$
 at $k=2$. A comparison of planners against a learned policy that does not charge for compute overstates
 the planners by about the margin that separates them on this benchmark.
@@ -763,26 +751,27 @@ every 0.5\,s from the exact present, would degrade gracefully.
 The first two held and the third did not. A 5\% speed error, under which a body forecast 2\,s ahead is
 0.1\,s of its own motion off, costs the space-time planner 12 scenes ($-22\%$) and the optimizer 16
 ($-24\%$); at $\varepsilon=0.1$ both have lost half their successes and at $0.2$ three quarters, every
-drop paired-significant at $p<0.001$. Replanning from the exact present does not protect (B), because its
-goal, the grasp pose at a sampled intercept time, and every space-time collision check along the way are
-taken from the forecast seconds ahead, and each replan re-commits to a slightly wrong future. The reactive
+drop significant at $p<0.001$ in the paired test. Replanning from the exact present does not protect (B).
+We attribute this to where its forecast enters: the goal, a grasp pose at a sampled intercept time, and
+every space-time collision check along the way are taken from the forecast seconds ahead, so each replan
+re-commits to a slightly wrong future. The reactive
 controller does not move until $\varepsilon=0.2$ ($-3.4$ scenes) and the policy does not move until
 $\varepsilon=0.2$ either ($-1.6$, $p=0.13$); at $\varepsilon=0.4$ they keep 36.5 and 50.9 scenes where
 the planners keep 7.
 
-The two planners fail in opposite ways, which is the architectural signature of this experiment. (B)
+The two planners fail in opposite ways. (B)
 fails safe: its losses are timeouts (23, 34, 50 and 60 of 80 as $\varepsilon$ grows), with collisions
-below 2 until $\varepsilon=0.2$, because its stitch and validation checks reject plans that the present
-contradicts and the planner retreats. (C) fails unsafe: its collisions rise from 4.5 to 8, 14.5, 22 and 30,
-because a committed one-shot trajectory is executed into the obstacle it was planned around. (A) is not
-blind to the forecast either, since its velocity feed-forward and its approach timing use it, which is
-where its timeouts at $\varepsilon\ge0.2$ come from. The policy observes only the two timing inputs; its
-small gain at $\varepsilon=0.02$--$0.1$ ($+2$ scenes, $p\le0.01$) is dithering of a deterministic
-controller, which at $\varepsilon=0$ succeeds on the same 62 scenes in every repeat and under perturbed
-timing inputs succeeds on a few of its deterministic failures in some repeats. The policy was trained on
-exact forecasts; its robustness is not the product of training under noise. Q1 said that the policy
-generalises worse than the optimizer it was distilled from. Q4 says what it got in exchange: it no longer
-relies on the forecast that the optimizer executes against.
+below 2 until $\varepsilon=0.2$, consistent with its stitch and validation checks rejecting plans that the
+present contradicts, after which the planner retreats. (C) fails unsafe: its collisions rise from 4.5 to 8,
+14.5, 22 and 30, consistent with committed trajectories being executed against a stale forecast. (A) also
+reads the forecast, through its velocity feed-forward and its approach timing, which accounts for its
+timeouts at $\varepsilon\ge0.2$. The policy observes only the two timing inputs. Its small gain at
+$\varepsilon=0.02$--$0.1$ ($+2$ scenes, $p\le0.01$) we attribute to dithering: at $\varepsilon=0$ the
+policy is deterministic and succeeds on the same 62 scenes in every repeat, whereas perturbed timing inputs
+let it succeed on a few of those failures in some repeats. The policy was trained on exact forecasts, so
+its robustness is not the product of training under noise. It generalises worse than the optimizer it was
+distilled from (Sec.~\ref{sec:q1}), but it does not depend on the forecast that the optimizer executes
+against.
 
 \subsection{Q5: When does deliberation pay?}
 \label{sec:q5}
@@ -797,8 +786,7 @@ relies on the forecast that the optimizer executes against.
 \end{figure}
 
 Crossing the two axes, $k\in\{0, 1, 2, 4\}$ with $\varepsilon\in\{0, 0.05, 0.2\}$, gives the regime map of
-Fig.~\ref{fig:regime}. Deliberation wins in the corner we predicted, and the corner is smaller than we
-predicted. The optimizer is the best controller only with an exact forecast and compute at or below
+Fig.~\ref{fig:regime}. Deliberation wins only in the predicted corner, and that corner is smaller than we expected. The optimizer is the best controller only with an exact forecast and compute at or below
 real-time cost (and still at $\varepsilon=0.02$, by 2 scenes). With a 5\% forecast error the policy wins
 at every compute cost including free, by 12--15 scenes of 80; with a 20\% error the reactive controller is
 second everywhere and the planners are last. The two bounds compound rather than add. Free compute is
@@ -809,14 +797,14 @@ which the ranking is (C) $>$ (D) $>$ (B) $>$ (A); in 10 of the 12 cells it is (D
 
 \subsection{Back to the design goals}
 
-No method meets all four goals, and the sweeps say under which conditions each one's compromise is the
-right one. (B) is the only controller that meets G2 and G3 throughout; it pays in G1 and G4, and its
+No method meets all four goals; the sweeps indicate when each one's compromise is acceptable. (B) is the only controller that meets G2 and G3 throughout; it pays in G1 and G4, and its
 safety depends on the forecast being right, since a wrong forecast turns its plans into abstentions rather
 than collisions. (C) comes closest to G1 and violates G2 when its computation runs late or its forecast is
 wrong; it is the right choice when compute is cheap and the world model good, and the wrong one otherwise.
 (D) meets G4 and nearly matches (C) on G1, misses G2 on unseen scenes, and is the most robust controller
-to both compute cost and forecast error; its weakness is the one a planner's collision check would fix.
-(A) meets G4 only, but is second in most of the map. The obvious combination is a fast policy or reactive
+to both compute cost and forecast error; its remaining failures
+are collisions, which a planner's collision check could filter. (A) meets G4 only, but is second in most of
+the map. A natural combination is a fast policy or reactive
 layer for real-time response, with a planner's collision check against the forecast as a safety filter,
 or a planner warm-started by the policy.
 
@@ -838,9 +826,10 @@ more grasp types and a shorter grasp tail at high cart speeds would help.
 (vi) \emph{Compute.} (B) spends about 70\,$\mu$s per state check, and 4 of its held-out misses are
 solvable with more compute; a vectorized checker such as VAMP~\cite{thomason2024vamp} would allow more
 replans and larger trees.
-(vii) \emph{Evaluation.} Measured latency depends on the machine, the sweeps ran on heterogeneous cluster
-nodes whose spread is included in the reported standard deviations, and some held-out failures were
-inspected during development. The fine-tuning study did not run a full offline-RL recipe before going
+(vii) \emph{Evaluation.} Measured latency depends on the machine; the sweeps
+ran on heterogeneous cluster nodes, whose spread is included in the reported standard deviations, and each
+sweep's reference condition was run in separate jobs, so the paired tests compare runs on different nodes.
+Some held-out failures were inspected during development. The fine-tuning study did not run a full offline-RL recipe before going
 online.
 
 % ---------------------------------------------------------------------------------------------------
@@ -862,9 +851,9 @@ planner a quarter of its successes, the replanner by abstaining and the optimize
 policy and the reactive controller do not move until the error reaches 20\%. The two effects compound:
 free compute buys the planners 5--7 scenes with an exact forecast and 1--3 with a 5\% error. Deliberation
 pays when there is time to deliberate and something accurate to deliberate about, and the standard
-benchmark setting is the one cell of that map in which it pays most. For a designer, the map is the
-result: the optimizer where compute is cheap and the world model trusted, the policy everywhere else, and
-a planner's collision check as the safety layer neither of them has.
+benchmark setting is the one cell of that map in which it pays most. For a designer the map is the
+practical result: the optimizer where compute is cheap and the world model trusted, the policy elsewhere,
+with a planner's collision check as the safety layer that neither provides.
 
 % ---------------------------------------------------------------------------------------------------
 \section*{Acknowledgments}
