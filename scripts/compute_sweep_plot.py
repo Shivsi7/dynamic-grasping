@@ -108,18 +108,18 @@ def plot(summary: pd.DataFrame, out: Path, n_scenes: int, x: str = "k") -> None:
     for ax, title in zip(axes, ["success (%)", "collisions (%)"]):
         if x == "k":
             ax.set_xscale("symlog", linthresh=0.5)
-            ax.set_xlabel("compute cost k (x wall time charged to the clock)")
+            ax.set_xlabel("latency scale k (compute time x k elapses on the simulated clock)")
         else:
             ax.set_xscale("symlog", linthresh=0.02)
             ax.set_xlabel("prediction error eps (s.d. of every moving body's speed factor)")
         ax.set_xticks(xs)
-        ax.set_xticklabels([("free" if v == 0 and x == "k" else f"{v:g}") for v in xs])
+        ax.set_xticklabels([f"{v:g}" for v in xs])
         ax.set_title(title, fontsize=10)
         ax.grid(alpha=0.3)
     axes[0].set_ylim(0, 100)
     axes[0].legend(fontsize=8, loc="lower left")
     reps = int(summary.reps.max())
-    what = "compute cost" if x == "k" else "prediction error"
+    what = "latency scale" if x == "k" else "prediction error"
     fig.suptitle(f"Held-out set ({n_scenes} scenes): outcome vs {what}"
                  + (f" (mean and s.d. over {reps} repeats)" if reps > 1 else ""), fontsize=10)
     fig.tight_layout()
@@ -159,10 +159,10 @@ def regime_plot(summary: pd.DataFrame, out: Path, n_scenes: int) -> None:
                     ha="center", va="center", fontsize=8)
     ax.set_xlim(0, len(ks)); ax.set_ylim(0, len(es))
     ax.set_xticks([j + 0.5 for j in range(len(ks))])
-    ax.set_xticklabels([("free" if k == 0 else f"{k:g}") for k in ks])
+    ax.set_xticklabels([f"{k:g}" for k in ks])
     ax.set_yticks([i + 0.5 for i in range(len(es))])
     ax.set_yticklabels([("exact" if e == 0 else f"{e:g}") for e in es])
-    ax.set_xlabel("compute cost k (x wall time charged to the clock)")
+    ax.set_xlabel("latency scale k (compute time x k elapses on the simulated clock)")
     ax.set_ylabel("prediction error eps")
     ax.set_title(f"Best controller per regime (held-out set, {n_scenes} scenes, mean of repeats)", fontsize=10)
     ax.tick_params(length=0)

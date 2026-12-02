@@ -40,18 +40,16 @@ the object at the right place and time without being anywhere an obstacle will b
 controllers for this task in simulation, with a KUKA iiwa and a WSG gripper grasping a YCB object from a
 moving carrier while up to four obstacles cross: a reactive quadratic program with velocity dampers, a
 space-time RRT-Connect planner that replans every 0.5\,s, a space-time trajectory optimizer, and a neural
-policy distilled from the optimizer and fine-tuned with PPO. All four run on one harness that charges a
-controller's computation time against the simulated clock and counts an episode as a success only if the
-object is still held when the scene ends. On 214 scenes the optimizer succeeds in 91\%, the policy in 90\%
+policy distilled from the optimizer and fine-tuned with PPO. All four run on one harness in which a controller's computation time elapses on the simulated clock, and
+an episode counts as a success only if the object is still held when the scene ends. On 214 scenes the optimizer succeeds in 91\%, the policy in 90\%
 at 1.2\,ms per decision against the optimizer's 1.5\,s per plan, the planner in 81\% with no collisions, and
-the reactive controller in 62\%. We then vary the two assumptions behind this ranking. Charging computation
-at twice real time lets the policy overtake the optimizer. A 5\% error in the predicted speed of the moving bodies removes a quarter of each planner's successes,
+the reactive controller in 62\%. We then vary the two assumptions behind this ranking. Doubling the delay that each controller's computation imposes lets the policy overtake the optimizer. A 5\% error in the predicted speed of the moving bodies removes a quarter of each planner's successes,
 the replanner by timing out and the optimizer by colliding, while the policy and the reactive controller
 are unaffected until the error reaches 20\%. An attempt to improve the policy with an off-policy max-Q
 update collapses in ten of ten seeds, and a stable advantage-weighted update does not improve on PPO.
-Across the grid of compute cost and prediction error, the optimizer is the best choice only with an exact
-forecast and compute at real-time cost or cheaper; with a 5\% forecast error the policy is the best choice
-at every compute cost.
+Across the grid of latency scale and prediction error, the optimizer is the best choice only with an exact
+forecast and computation at real-time speed or faster; with a 5\% forecast error the policy is the best
+choice at every latency scale.
 \end{abstract}
 
 % ---------------------------------------------------------------------------------------------------
@@ -96,10 +94,9 @@ space-time RRT-Connect replanner (B), a space-time trajectory optimizer (C), and
 from (C) and fine-tuned with PPO (D). We compare them on 214 fixed scenes.
 
 A comparison of this kind usually rests on two assumptions, both of which the harness lets us remove.
-The first is that computation is free, since most simulated benchmarks pause the world while the
-controller runs. Ours
-charges every controller's measured compute time against the simulated clock, so a plan that took 0.8\,s
-to find takes effect 0.8\,s late, and we can scale that charge up or down. The second is that the
+The first is that computation takes no time, since most simulated benchmarks pause the world while the
+controller runs. In ours, every controller's measured compute time elapses on the simulated clock, so a plan that took 0.8\,s
+to find takes effect 0.8\,s late, and we can scale that delay up or down. The second is that the
 controller's forecast of the moving world is exact. We perturb it, so that every moving body is predicted
 to move at a speed off by a random factor, and the error grows with how far ahead a controller looks.
 These two variables turn one benchmark number per method into a map of the conditions under which each
@@ -109,8 +106,8 @@ The paper is organised around four questions, each answered in one subsection of
 \begin{enumerate}
   \item[Q1] How do the four approaches perform relative to each other on the same scenes, and how does
     each one fail?
-  \item[Q2] How does each approach's success change when its computation is charged against the clock at
-    a varying rate, and where does the ranking change?
+  \item[Q2] How does each approach's success change as the delay imposed by its own computation is scaled up
+    or down, and where does the ranking change?
   \item[Q3] How does each approach's success change as the error in its forecast of the moving bodies
     grows, and through which failure mode?
   \item[Q4] Over computation rate and forecast error together, where is each approach the most
@@ -124,8 +121,7 @@ controller over most of the conditions tested, Sec.~\ref{sec:results} also repor
 it with an off-policy update, which did not succeed.
 
 The contributions are (i) a Drake benchmark for dynamic grasping among moving obstacles, with a seeded scene
-generator, preset blocking grids, scoring to the end of the scene, and compute cost and forecast error as
-controlled variables; (ii) four controllers built on one world model and harness; and (iii) the comparison
+generator, preset blocking grids, scoring to the end of the scene, and latency scale and forecast error as controlled variables; (ii) four controllers built on one world model and harness; and (iii) the comparison
 of Sec.~\ref{sec:results}, with ten repeats and paired statistics wherever measured latency makes results
 stochastic. Code, scenes and data are in the project repository.
 
@@ -188,10 +184,6 @@ variable.
 \section{Problem Formulation}
 \label{sec:problem}
 
-This section fixes what every controller is evaluated on: the scene, what a controller is told, what it
-commands, how its computation is charged, how an episode is scored, and the four design goals the results
-refer back to.
-
 \textbf{Scene.} The world frame has the iiwa base at the origin. A conveyor runs along $y$ at
 $x\approx0.63$\,m; its carrier (top at $z=0.20$\,m) moves at a constant speed in $[0.05, 0.30]$\,m/s,
 enters the robot's reach ($|y|<0.5$\,m) at $t=3$\,s and stays in reach for $1/\text{speed}$ seconds.
@@ -215,13 +207,13 @@ target enters and leaves reach shift accordingly. The simulation always runs the
 \textbf{Commands.} A controller runs every 10\,ms (5\,ms for (C), 0.1\,s for (D)) and returns joint
 positions, joint velocities or a time-indexed joint trajectory, plus a gripper opening.
 
-\textbf{Computation costs time.} The simulator waits for the controller, so left to itself a slow
+\textbf{Computation takes simulated time.} The simulator waits for the controller, so left to itself a slow
 controller would look instantaneous. Instead, a command computed in $w$ seconds of wall time takes
 effect $k\,w$ seconds of simulated time later, and the previous command keeps executing meanwhile. A
 trajectory that would make the arm jump when it takes effect (more than 0.02\,rad from the executing
-one) is rejected as late. The \emph{compute cost} $k$ is 1 in the main evaluation, i.e.\ the evaluation
+one) is rejected as late. The \emph{latency scale} $k$ is 1 in the main evaluation, i.e.\ the evaluation
 machine in real time. Sec.~\ref{sec:q2} varies it: $k=0$ is the usual benchmark assumption that
-computation is free, and $k>1$ stands for slower hardware or a faster world.
+computation takes no time, and $k>1$ stands for slower hardware or a faster world.
 
 \textbf{Outcomes.} An episode ends in one of four outcomes. A \emph{collision} is any contact between
 a robot link and an obstacle, the cart, the floor or the target (other than the gripper touching the
@@ -471,7 +463,7 @@ This section gives the scenes, protocol and metrics shared by every result in Se
 \end{itemize}
 The sweeps of Secs.~\ref{sec:q2} to \ref{sec:q4} use the 80 held-out scenes only.
 
-\textbf{Protocol.} Every run charges measured latency (Sec.~\ref{sec:problem}). Eight episodes run in
+\textbf{Protocol.} Every run uses measured latency (Sec.~\ref{sec:problem}). Eight episodes run in
 parallel; every non-success is then rerun alone and that result counts, so that contention between
 parallel episodes does not cause failures. The 214-scene evaluation ran once per controller on 10-core
 Apple-silicon laptops at a fixed commit. Because measured latency is wall time, results vary between
@@ -492,9 +484,8 @@ steps, selected on Train-500, and finally evaluated on the 214 scenes with the p
 \section{Results}
 \label{sec:results}
 
-Sec.~\ref{sec:q1} answers Q1 on all 214 scenes with every controller's compute charged at real-time cost
-and an exact forecast. Secs.~\ref{sec:q2} to \ref{sec:q4} answer Q2 to Q4 on the 80 held-out scenes by
-varying the compute cost $k$, the forecast error $\varepsilon$, and both together. The sweeps ran on the
+Sec.~\ref{sec:q1} answers Q1 on all 214 scenes with every controller's computation elapsing in real time and an exact forecast. Secs.~\ref{sec:q2} to \ref{sec:q4} answer Q2 to Q4 on the 80 held-out scenes by
+varying the latency scale $k$, the forecast error $\varepsilon$, and both together. The sweeps ran on the
 cluster, whose real-time compute is slower than the laptops of Sec.~\ref{sec:q1}, so the planners' $k=1$
 counts there are 5--6 scenes lower (Sec.~\ref{sec:setup}). Sec.~\ref{sec:finetune} reports an attempt to
 improve the policy off-policy, and Sec.~\ref{sec:goals} returns to the design goals of
@@ -618,7 +609,7 @@ scenes with no goal for (B) it collides where (B) abstains.
 \end{table}
 
 \textbf{Late plans.} (B) needs 862\,ms and (C) 1.5\,s per plan, (A) and (D) about a
-millisecond per decision. Because compute costs time, slow plans fail in a specific way: 7 of (C)'s 9
+millisecond per decision. Because computation takes simulated time, slow plans fail in a specific way: 7 of (C)'s 9
 collisions are pillar scenes in which the dodge takes 1.4--20\,s to compute, and in the other two the arm
 is hit while parked as a late first plan arrives (Fig.~\ref{fig:ppo}). Sec.~\ref{sec:q2} makes this
 dependence quantitative.
@@ -666,22 +657,21 @@ collisions, the symptom of compounding errors away from the expert's states. DAg
   \label{fig:ppo}
 \end{figure}
 
-\subsection{Q2: Success as a function of the computation charge}
+\subsection{Q2: Success as a function of the latency scale}
 \label{sec:q2}
 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.8\textwidth]{compute_sweep.png}
-  \caption{Success and collisions on the 80 held-out scenes against the compute cost $k$ (mean and s.d.\
-  over ten repeats; $k=0$: computation free; $k=1$: the cluster in real time). The planners are told about
+  \caption{Success and collisions on the 80 held-out scenes against the latency scale $k$ (mean and s.d.\ over ten repeats; $k=0$: computation takes no time; $k=1$: the cluster in real time). The planners are told about
   the slowdown: (B) searches $1/k$ of the wall time per plan, (C) starts planning $k$ times earlier.}
   \label{fig:compute}
 \end{figure*}
 
-Q1 was measured with every controller charged at real-time cost on one machine. The late plans of
-Sec.~\ref{sec:q1} show that this charge decides some of (C)'s outcomes, so we now vary it. We scale every
-controller's measured compute time by $k\in\{0, 0.5, 1, 2, 4, 8\}$ before charging it to
-the clock, on the 80 held-out scenes, ten repeats per point (Fig.~\ref{fig:compute}). Both planners budget
+Q1 was measured with every controller's computation elapsing in real time on one machine. The late plans
+of Sec.~\ref{sec:q1} show that this delay decides some of (C)'s outcomes, so we now vary it. We multiply
+every controller's measured compute time by $k\in\{0, 0.5, 1, 2, 4, 8\}$ before it elapses on the
+simulated clock, on the 80 held-out scenes, ten repeats per point (Fig.~\ref{fig:compute}). Both planners budget
 their search in wall time and plan from where the arm will be when the budget ends, so a planner that did
 not know its hardware would have every plan rejected as late. Each is told the scale and adapts in the way
 its architecture allows: (B), a receding-horizon replanner, keeps its 0.5\,s cycle and searches $1/k$ of
@@ -691,26 +681,26 @@ their control period at $k=1$ and fall behind as $k$ grows.
 
 Before running the sweep we expected that the deliberative methods lose success monotonically as $k$ grows and
 gain at $k=0$, that (A) and (D) are flat, and that the ranking inverts between $k=1$ and $k=4$. All three
-hold. The optimizer is the best controller when compute is free (71.6 of 80) and the worst when it costs
-four times real time (20.7); the space-time planner falls from 63.9 to 28.9; the reactive controller stays
+hold. The optimizer is the best controller when computation takes no time (71.6 of 80) and the worst when it
+takes four times real time (20.7); the space-time planner falls from 63.9 to 28.9; the reactive controller stays
 at 51--54 and the policy at 61--65 (Table~\ref{tab:sweep}). The ranking inverts between $k=1$ and $k=2$:
 across the ten repeats, (C) does worse on 96 scene-repeat pairs and better on 28 (paired sign test,
 $p<0.001$), and the policy, unchanged, overtakes the optimizer it was distilled from. By $k=4$ the reactive controller is ahead of both planners. (B) degrades more gently than (C) at first and then as steeply; at $k=8$ both are below 10.
 
-The effect of assuming free compute can be read off the curves. From $k=1$ to $k=0$, (B) gains 7.2 scenes,
+The effect of assuming that computation takes no time can be read off the curves. From $k=1$ to $k=0$, (B) gains 7.2 scenes,
 (C) 5.5 and (D) 3; the planners' margin over the policy, $+7$ for (C) at $k=0$, is $+4$ at $k=1$ and $-3$
-at $k=2$. A comparison of planners against a learned policy that does not charge for compute overstates
+at $k=2$. A comparison of planners against a learned policy that gives computation no simulated time overstates
 the planners by about the margin that separates them on this benchmark.
 
 \begin{table}[t]
   \centering
-  \caption{Mean successes of 80 held-out scenes over ten repeats, against compute cost $k$ (exact forecast)
+  \caption{Mean successes of 80 held-out scenes over ten repeats, against latency scale $k$ (exact forecast)
   and prediction error $\varepsilon$ (real-time compute). Bold: best per column.}
   \label{tab:sweep}
   \setlength{\tabcolsep}{3pt}\footnotesize
   \begin{tabular}{@{}l cccccc c ccccc@{}}
     \toprule
-    & \multicolumn{6}{c}{compute cost $k$ ($\varepsilon=0$)} & & \multicolumn{5}{c}{prediction error $\varepsilon$ ($k=1$)} \\
+    & \multicolumn{6}{c}{latency scale $k$ ($\varepsilon=0$)} & & \multicolumn{5}{c}{prediction error $\varepsilon$ ($k=1$)} \\
     \cmidrule{2-7}\cmidrule{9-13}
     & 0 & 0.5 & 1 & 2 & 4 & 8 & & 0.02 & 0.05 & 0.1 & 0.2 & 0.4 \\
     \midrule
@@ -766,27 +756,26 @@ its robustness is not the product of training under noise. It generalises worse 
 distilled from (Sec.~\ref{sec:q1}), but it does not depend on the forecast that the optimizer executes
 against.
 
-\subsection{Q4: The joint effect of computation charge and forecast error}
+\subsection{Q4: The joint effect of latency scale and forecast error}
 \label{sec:q4}
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{regime_map.png}
   \caption{Best controller per regime on the 80 held-out scenes (mean of ten repeats), with its success
-  and its margin over the second best. The optimizer is best only with an exact forecast and compute at or
-  below real-time cost; with a 5\% forecast error the policy is best in every cell.}
+  and its margin over the second best. The optimizer is best only with an exact forecast and computation at real-time speed or faster; with a 5\% forecast error the policy is best in every cell.}
   \label{fig:regime}
 \end{figure}
 
 Secs.~\ref{sec:q2} and \ref{sec:q3} varied one assumption at a time. Crossing the two axes,
 $k\in\{0, 1, 2, 4\}$ with $\varepsilon\in\{0, 0.05, 0.2\}$, shows where each controller is best and
-whether the two effects add or compound. The optimizer is the best controller only with an exact forecast
-and compute at or below real-time cost (and still at $\varepsilon=0.02$, by 2 scenes). With a 5\%
-forecast error the policy is best at every compute cost including free, by 12--15 scenes of 80; with a
+whether the two effects add or compound. The optimizer is the best controller only with an exact forecast and computation at real-time speed or
+faster (and still at $\varepsilon=0.02$, by 2 scenes). With a 5\% forecast error the policy is best at
+every latency scale including zero, by 12--15 scenes of 80; with a
 20\% error the reactive controller is second everywhere and the planners are last
-(Fig.~\ref{fig:regime}). The two effects compound. Free compute adds 7.2 scenes for (B) and 5.5 for (C) with an exact forecast, 1.4 and 2.5 at
+(Fig.~\ref{fig:regime}). The two effects compound. Removing the computation delay ($k=0$) adds 7.2 scenes for (B) and 5.5 for (C) with an exact forecast, 1.4 and 2.5 at
 $\varepsilon=0.05$, and none at $\varepsilon=0.2$: computation helps only when
-the forecast it works from is accurate. The standard benchmark setting, free compute and an exact forecast, is the single cell of the map in
+the forecast it works from is accurate. The standard benchmark setting, no computation delay and an exact forecast, is the single cell of the map in
 which the ranking is (C) $>$ (D) $>$ (B) $>$ (A); in every cell with $\varepsilon\ge0.05$ the policy is first, and in every cell with $\varepsilon=0.2$ the reactive controller is second.
 
 \subsection{Off-policy fine-tuning of the policy}
@@ -833,9 +822,9 @@ tried delayed the collapse and none prevented it.
 
 No method meets all four goals; the sweeps indicate when each one's compromise is acceptable. (B) is the only controller that meets G2 and G3 throughout, though it misses G1 and G4, and a wrong
 forecast makes it abstain instead of colliding. (C) comes closest to G1 and violates G2 when its computation runs late or its forecast is
-wrong; it is the right choice only when compute is cheap and the world model good.
+wrong; it is the right choice only when computation is fast and the world model good.
 (D) meets G4 and nearly matches (C) on G1, misses G2 on unseen scenes, and is the most robust controller
-to both compute cost and forecast error; its remaining failures
+to both latency scale and forecast error; its remaining failures
 are collisions, which a planner's collision check could filter. (A) meets G4 only, but is second in most of
 the map.
 
@@ -867,23 +856,21 @@ online.
 \label{sec:conclusion}
 
 We built four controllers for grasping a moving object among moving obstacles and compared them on a
-benchmark that charges computation against the clock and scores to the end of the scene. With an exact
+benchmark in which computation takes simulated time and episodes are scored to the end of the scene. With an exact
 forecast and real-time compute, the trajectory optimizer is the most successful by a small margin, the
 policy distilled from it matches it at a thousandth of the compute, the space-time planner is the only
 method that never collides, and the reactive controller stalls behind obstacles it would have to go
 around.
 
-This ranking holds only under the two assumptions it was measured with. Charging computation at twice
-real time is enough for the policy to pass the optimizer, and at four times real time the reactive
+This ranking holds only under the two assumptions it was measured with. Doubling the delay that each controller's computation imposes is enough for the policy to pass the optimizer, and at four times real time the reactive
 controller is ahead of both planners. A 5\% error in the predicted speed of the moving bodies removes a
 quarter of each planner's successes, the replanner by abstaining and the optimizer by colliding, while
 the policy and the reactive controller are unchanged until the error reaches 20\%. The two effects
-compound, and the standard benchmark setting, free compute and an exact forecast, is the one cell of the
-map in which planning ahead is the best choice. An off-policy update of the policy with a max-Q actor
+compound, and the standard benchmark setting, no computation delay and an exact forecast, is the one cell of the map in
+which planning ahead is the best choice. An off-policy update of the policy with a max-Q actor
 collapsed in every seed, in the pattern of a critic over-valuing actions outside the data, and the stable
 advantage-weighted update did not improve on PPO, so the policy's ceiling appears to be set by its
-demonstrations. For a designer the map gives the recommendation: the optimizer where compute is cheap and
-the world model trusted, the policy elsewhere, and a planner's collision check as a safety layer in
+demonstrations. For a designer the map gives the recommendation: the optimizer where computation is fast and the world model trusted, the policy elsewhere, and a planner's collision check as a safety layer in
 either case.
 
 % ---------------------------------------------------------------------------------------------------
