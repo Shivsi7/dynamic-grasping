@@ -175,3 +175,16 @@ Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
   (range 0.04-0.22; 0.30-0.56 at 750k), the AWR actor at 0.90 ± 0.02 in **10 of 10** (range 0.88-0.92).
   Fisher exact on collapse (< 0.6): p = 1.1e-5. Logs in `results/td3_runs/td3n_*/val.jsonl`. Write-up with the
   compute sweep: `docs/compute_sweep.md`.
+* **2026-12-01, round 4 pre-registration (`td3_fix.plan`, 30 CPU jobs, written before any result).** Question: can the
+  max-Q collapse be prevented without giving up the max-Q update (AWR gives it up, and gains nothing)? Three arms,
+  one change each from the collapsing `td3n_td3_*` configuration, 10 seeds each, 760k steps (release at 400k,
+  validations at 500k and 750k): **ens** (10 critics, min over a random pair: REDQ/RLPD's remedy for
+  overestimation of out-of-data actions), **a10** (anchor 10 instead of 0.5: the actor cannot leave the
+  starting policy's noise tolerance, since drift of RMS 0.1 is what σ = 0.1 noise does to success, 0.17 in the noise
+  sweep, and anchor 2.0 still allowed RMS 0.095), **ensa2** (both, moderate). Predictions: ens reduces the collapse
+  (500k success 0.3-0.6) but does not remove it in most seeds, because the direction of the actor's gradient, not
+  the critic's level, is the problem; a10 does not collapse (≥ 0.8 at 500k in ≥ 8/10 seeds) and does not improve
+  either; ensa2 in between. Decision rule: an arm "prevents the collapse" if ≤ 1/10 seeds fall below 0.6 at both
+  500k and 750k (Fisher against 10/10, p < 0.001). Whatever the outcome, 760k steps cannot show an improvement over
+  PPO (AWR's apparent gains at 2M were selection noise); a stable arm would need the Train-500 and 214-scene protocol
+  after a longer run, which is not possible before the report deadline.
