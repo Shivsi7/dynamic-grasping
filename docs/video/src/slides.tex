@@ -1,0 +1,23 @@
+\documentclass{article}
+\usepackage[paperwidth=16in,paperheight=9in,margin=0.5in]{geometry}
+\usepackage{type1cm,amsmath,amssymb,graphicx}
+\pagestyle{empty}
+\providecommand{\step}{4}
+% \upto{n}{x}: x from step n on, else the same space left blank (nothing moves between slides)
+\newcommand{\upto}[2]{\ifnum\step<#1 \phantom{#2}\else #2\fi}
+\begin{document}
+\noindent{\fontsize{44}{52}\selectfont\bfseries Method: Trajectory Optimization}\par\vfill
+\LARGE
+\noindent\resizebox{\linewidth}{!}{$\displaystyle
+\renewcommand{\arraystretch}{1.6}
+\begin{array}{r l l}
+\upto{2}{\min\limits_{P,\,T}} & \multicolumn{2}{l}{\upto{2}{T + 0.1\,E(P)}} \\[8pt]
+\upto{2}{\text{s.t.}} & \multicolumn{2}{l}{\upto{2}{\max(t_{\mathrm{enter}} - t_0,\ 0.3) \le T \le t_{\mathrm{exit}} - 1.2 - t_0, \qquad q(0) = q_0, \qquad \dot q(0) = v_0}} \\[8pt]
+ & \upto{3}{\textbf{grasp}} & \upto{3}{\text{hover } (s = s_d):\ \ |p_G - p^*(t) - h\,\hat z| \le 0.01, \quad |e_R| \le 0.04} \\
+ & & \upto{3}{\text{descent } \big(s = s_d + \tfrac{i}{4}(1 - s_d),\ i = 1, 2, 3\big):\ \ p_G - p^*(t) \in [-0.015, 0.015]^2 \times [0,\ h + 0.02]} \\
+ & & \upto{3}{\text{end } (s = 1):\ \ |p_G - p^*(t)| \le 0.005, \quad |e_R| \le 0.02, \quad |\omega_G| \le 0.02, \quad |v_G - v_{obj}| \le 0.02} \\[8pt]
+ & \upto{4}{\textbf{limits}} & \upto{4}{(\forall s):\ \ q_{lo} + 0.05 \le q \le q_{hi} - 0.05, \quad |\dot q| \le 0.6\,v_{\max}, \quad |\ddot q| \le 4} \\[8pt]
+ & \upto{4}{\textbf{clearance}} & \upto{4}{\big(s = \tfrac{k}{30},\ k = 1, \dots, 30\big):\ \ d_O(q, t) \ge 0.04, \quad d_{C \cup F \cup Tg}(q, t) \ge 0.005}
+\end{array}
+$}\par\vfill
+\end{document}
