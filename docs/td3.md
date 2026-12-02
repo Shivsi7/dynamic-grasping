@@ -188,3 +188,11 @@ Checkpoint selection uses the Train-500 fresh scenes, never the 214 test scenes.
   500k and 750k (Fisher against 10/10, p < 0.001). Whatever the outcome, 760k steps cannot show an improvement over
   PPO (AWR's apparent gains at 2M were selection noise); a stable arm would need the Train-500 and 214-scene protocol
   after a longer run, which is not possible before the report deadline.
+* **2026-12-02, round 4 result: no arm prevents the collapse** (28 of 30 runs finished; `results/td3_runs/td3f_*/val.jsonl`).
+  Validation success at the first check after the release (500k), 10 seeds unless noted: **ens** (10 critics)
+  0.23 ± 0.05 (9 seeds; 9/9 below 0.6), the same collapse as 2 critics (0.16 ± 0.05); **a10** (anchor 10)
+  0.56 ± 0.04 (9 seeds; 7/9 below 0.6, max 0.62), i.e. the twenty-fold anchor halves the drop and no seed returns
+  near the starting 0.86; **ensa2** 0.37 ± 0.03 (10/10 below 0.6). At 750k all three arms sit at 0.55-0.59,
+  the same plateau as round 2. Decision rule (≤ 1/10 seeds below 0.6): none met. Conclusion: the max-Q actor update
+  cannot be made safe on this policy by ensembling the critic or by restraining the actor; the only stable update
+  (AWR) does not improve the policy. The policy was improved structurally instead (`dyngrasp/rl/shield.py`).
