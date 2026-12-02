@@ -35,9 +35,10 @@ class ShieldedRLController(RLController):
     def __init__(self, *args, d_safe: float | None = None, d_safe_env: float = 0.005, d_influence: float = 0.25,
                  xi: float | None = None, horizon: float | None = None, n_horizon: int = 3, **kwargs):
         super().__init__(*args, **kwargs)
-        # defaults: clearance 2 cm and rate 4/s, looser than (A)'s 4 cm and 2/s because the policy's own paths keep a
-        # median 3.3 cm from obstacles (with (A)'s values the filter fights the policy and it times out);
-        # SHIELD_D / SHIELD_XI / SHIELD_H in the environment override them (parameter studies)
+        # Defaults chosen on scenarios/tune_mixed_s7000.yaml (the held-out generator at a new seed; 80 scenes, cluster,
+        # real time): clearance 2 cm, rate 4/s, horizon 0.2 s gave 71 successes and 2 collisions against the plain
+        # policy's 65 and 15.  (A)'s own 4 cm and 2/s turn most collisions into timeouts, because the policy's paths
+        # pass about 3 cm from obstacles.  SHIELD_D / SHIELD_XI / SHIELD_H in the environment override them.
         self.d_safe = float(os.environ.get("SHIELD_D", 0.02)) if d_safe is None else d_safe
         self.xi = float(os.environ.get("SHIELD_XI", 4.0)) if xi is None else xi
         self.horizon = float(os.environ.get("SHIELD_H", 0.2)) if horizon is None else horizon
