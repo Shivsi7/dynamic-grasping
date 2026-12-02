@@ -23,7 +23,9 @@ ORDER = ["reactive", "st_rrt", "hybrid"]
 
 
 def label(tag: str) -> str:
-    return LABELS.get(tag, "(D) PPO policy")
+    if tag in LABELS:
+        return LABELS[tag]
+    return "(D+A) shielded policy" if tag.startswith("rlshield") else "(D) PPO policy"
 
 
 def sign_test(w: int, l: int) -> float:
@@ -46,6 +48,8 @@ def load(root: Path) -> pd.DataFrame:
         rep = re.fullmatch(r"r(\d+)", up.name)
         df["tag"] = up.parent.name if rep else up.name
         df["rep"] = int(rep.group(1)) if rep else 0
+        if df["rep"].iloc[0] >= 100:  # parameter studies / other scene sets, not part of the sweeps
+            continue
         df["k"] = float(m.group(1)) if m.group(1) else 1.0
         df["eps"] = float(m.group(2)) if m.group(2) else 0.0
         frames.append(df)
@@ -87,7 +91,9 @@ def summarise(df: pd.DataFrame) -> pd.DataFrame:
 
 
 STYLES = {"(A) reactive QP": ("tab:orange", "s"), "(B) space-time RRT": ("tab:blue", "o"),
-          "(C) trajectory opt.": ("tab:green", "^"), "(D) PPO policy": ("tab:red", "D")}
+          "(C) trajectory opt.": ("tab:green", "^"), "(D) PPO policy": ("tab:red", "D"),
+    "(D+A) shielded policy": ("tab:purple", "P"),
+}
 
 
 def plot(summary: pd.DataFrame, out: Path, n_scenes: int, x: str = "k") -> None:
