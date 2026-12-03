@@ -1,5 +1,5 @@
 \documentclass[conference]{IEEEtran}
-% Main text: three questions (performance, thinking delay, safety filter). Fig. delay: scripts/paper_delay_figure.py.
+% Main text: three aims (relative performance, thinking delay, training stages). Fig. delay: scripts/paper_delay_figure.py.
 
 \usepackage{cite}
 \usepackage{amsmath,amssymb}
@@ -24,7 +24,7 @@
 
 \begin{document}
 
-\title{\LARGE Grasping a Moving Object Among Moving Obstacles:\\ Four Controllers Under Thinking Delay}
+\title{\LARGE Grasping a Moving Object Among Moving Obstacles:\\ A Comparison of Reactive, Planning and Learned Controllers}
 
 \author{\IEEEauthorblockN{Eli Olcott, Victor Conchello Vendrell, Shivam Singhal}
 \IEEEauthorblockA{6.4212 Robotic Manipulation, Fall 2026}}
@@ -33,34 +33,31 @@
 
 % ---------------------------------------------------------------------------------------------------
 \begin{abstract}
-A robot arm that picks an object from a conveyor while obstacles move through its workspace must reach the
-object at the right place and time and avoid everything on the way. We compare four controllers for this task
-in a Drake simulation of a KUKA iiwa with a WSG gripper, six YCB objects and up to four moving obstacles: a
-reactive quadratic program, a space-time RRT, a trajectory optimizer, and a neural policy trained with behavior
-cloning, DAgger and PPO. The world keeps moving while a controller computes, and an episode succeeds only if the
-object is still held at the end. On 214 scenes the optimizer solves 91\% and PPO 90\%, at about 1.5\,s per plan
-against 1.2\,ms per decision. The RRT solves 81\% with no collisions, and the reactive controller 62\%. Behavior
-cloning alone solves 71\%, DAgger 72\%, and PPO raises this to 90\% by reducing collisions from 57 to 17. We
-hypothesised that controllers that plan a whole path would become less successful as time becomes tighter, and
-tested this on 80 held-out scenes by scaling the delay caused by each controller's computation. At eight times the
-measured delay, PPO still solves 76\% of scenes and the optimizer 3\%. A safety filter reduces
-PPO's collisions on the 214 scenes from 17 to 2 at the same number of successes, with more timeouts.
+Robot arms in factories, bars and homes may need to pick up moving objects whilst avoiding moving obstacles. Reactive
+controllers, planners and learned policies can all be used for this task, but they differ in how long they take to compute
+a motion, during which the scene continues to change. In this study, we compared a reactive controller, a space-time RRT, a
+trajectory optimizer and a learned policy on a simulated assembly line with up to four moving obstacles. In 214 scenes, the
+trajectory optimizer succeeded in 91\%, the learned policy in 90\%, the space-time RRT in 81\% and the reactive controller
+in 62\%. The learned policy had the most collisions, whereas the space-time RRT had none. As the two planners take the
+longest to compute a motion, we hypothesised that they would be affected most by slower computation. In 80 held-out scenes, an eightfold
+increase in computation time reduced the success of the trajectory optimizer from 83\% to 3\% and the space-time RRT
+from 71\% to 11\%, whereas the learned policy fell from 78\% to 76\% and the reactive controller remained at 65\%. Overall, our
+results suggest that planning is suitable when there is enough time to compute and that a learned policy is suitable when there is not,
+provided that its collisions can be reduced.
 \end{abstract}
 
 % ---------------------------------------------------------------------------------------------------
 \section{Introduction}
 
-A manipulator that picks from a moving conveyor, hands an object to a person, or works beside another
-machine faces two motions at once. The object it wants is moving, so the grasp has a place and a time.
-The things it must avoid are moving too, so a configuration that is free now may be occupied when the arm
-gets there, and one that is blocked now may be free by then. Timing is therefore part of the plan.
-The controller's own computation takes time as well, and the scene keeps moving while it runs. A plan computed for the world as it was when planning started is executed in
-the world as it is when planning ends.
+\subsection{Robot arms in moving environments}
 
-We study this problem in simulation (Fig.~\ref{fig:teaser}). A KUKA iiwa with a Schunk WSG gripper must
-pick one of six YCB objects~\cite{calli2015ycb} off a carrier riding a conveyor at 0.05--0.3\,m/s, while
-zero to four obstacles cross the workspace at up to 0.5\,m/s on wheeled rigs or ballistic paths, as on an
-assembly line. Every controller is given the same exact model of how the cart and the obstacles will move.
+In 2024, 542{,}076 industrial robots were installed worldwide, and the global operational stock reached
+4.66 million~\cite{ifr2025}. Robots now work beside people on assembly
+lines~\cite{villani2018survey}, and robots that manipulate objects have also been developed for bars~\cite{foster2012bar}
+and homes~\cite{wu2023tidybot}. In such settings, people, machines and the objects themselves may move whilst the robot
+is working. Indeed, manipulation becomes much harder in dynamic environments, where both the target and the obstacles may
+be moving~\cite{akinola2021dynamic}. Therefore, for robot arms to work reliably in these settings, they need to grasp
+moving objects whilst avoiding moving obstacles.
 
 \begin{figure*}[t]
   \centering
@@ -75,85 +72,117 @@ assembly line. Every controller is given the same exact model of how the cart an
   \label{fig:teaser}
 \end{figure*}
 
-The classical families of manipulation control strike the balance between reacting and planning
-differently, and each choice has a drawback. A reactive controller decides at every step from the current
-state and a short look-ahead; it is fast and never stale, but it is local, so it stalls behind an obstacle
-that must be gone around. A sampling-based planner that searches in space-time can go around such an
-obstacle and can replan as it goes, but every plan takes hundreds of milliseconds. A trajectory optimizer
-finds smooth, fast grasps if its initial guess is good, with no bound on how long a solve takes. A learned
-policy moves the computation to training time and decides in a millisecond, with no guarantee about
-states it was not trained on. We implement one controller of each kind on a shared harness, with the same
-world model, the same collision geometry and the same scoring: a reactive quadratic program (A), a
-space-time RRT-Connect replanner (B), a space-time trajectory optimizer (C), and a neural policy distilled
-from (C) and fine-tuned with PPO (D). We compare them on 214 fixed scenes.
+\subsection{Progress towards grasping in moving environments}
 
-Simulated comparisons often pause the world while a controller computes, so a slow controller looks
-instantaneous. In our harness, each controller's measured computation time elapses on the simulated clock, and we
-can scale that delay. We hypothesised that as time becomes tighter, for example with faster obstacles or a faster
-assembly line, controllers that plan a whole path would become less successful than controllers that choose only
-the next motion. Scaling the delay tests this without changing the scenes.
+Robot arms can already grasp moving objects. Allen et al.~\cite{allen1993tracking} tracked and picked up a moving model
+train, Marturi et al.~\cite{marturi2019dynamic} adapted grasps to objects moved arbitrarily by a person, and Akinola et
+al.~\cite{akinola2021dynamic} grasped objects from a conveyor, finding that predicting the object's motion was important
+for success. Yet, where the latter two studies include obstacles, the obstacles remain still. Separately, methods have
+been developed for robot arms to avoid moving obstacles. ST-RRT*~\cite{grothe2022strrt} searches over both configuration
+and time when the paths of the obstacles are known, and NEO~\cite{haviland2021neo} adjusts the motion of the arm at
+each control step to avoid both static and moving obstacles. However, these methods address reaching a goal, and do not
+address grasping an object. Therefore, it is less clear how these approaches compare when the object and the obstacles move at the same time.
 
-We ask three questions.
+\subsection{The importance of computation time}
+
+When both the object and the obstacles move, a robot has limited time in which to decide how to act. Controllers differ
+in how they use this time. A planner computes a complete path to the goal before the arm starts to follow it, which
+allows it to find a way around an obstacle. A reactive controller computes only the next small motion of the arm and
+repeats this many times per second, which allows it to respond to changes but means that it can become stuck when an
+obstacle blocks the direct way to the goal. Haviland and Corke~\cite{haviland2021neo} illustrated this difference by
+testing their reactive controller, NEO, against four existing planners on a set of problems in which an arm had to reach a
+goal among obstacles that did not move. The most successful planner, which connects randomly sampled arm
+configurations into a path~\cite{kuffner2000rrtconnect}, solved 85.4\% of the problems, whereas NEO solved 74.2\%. However,
+the planners took between 191 and 4910\,ms on average to compute a path, whereas NEO took 9.8\,ms to compute each motion.
+In a moving environment, an obstacle travelling at 0.5\,m/s would move
+by 10\,cm in the time taken by the fastest of these planners, and the path may no longer be safe when it is ready.
+
+Learning offers a way to reduce this delay. A neural network can be trained in advance to imitate the paths of a planner,
+so that most of the computation is done before the robot is used. Motion Policy Networks~\cite{fishman2022mpinets}, for
+example, learned from the paths of two planners that took 7.37 and 16.46\,s on average to solve a problem, and the resulting network
+took 0.33\,s. Nevertheless, short computation times alone do not ensure success when obstacles move. The network treats the world as static each time it selects a
+motion, and when its authors moved a block on a table at three increasing speeds, its success in reaching a goal
+fell from 88.1\% at the slowest speed to 28.3\% at the fastest. This test involved a single moving obstacle and did not
+require the arm to grasp a moving object, and other types of controller were not tested under the same conditions. Therefore, it remains
+unclear how planning, reactive and learned controllers compare when the object and several obstacles move at the same time.
+
+This question is also difficult to study in simulation. Conventionally, a simulated environment pauses whilst an agent selects its
+action~\cite{ramstedt2019rtrl}, so a controller that takes several seconds to decide is at no disadvantage to one that
+takes a few milliseconds. Therefore, a fair comparison requires a simulation in which the environment continues to move
+whilst each controller computes.
+
+\subsection{Aims and hypothesis}
+
+In this study, we compare reactive, planning and learned controllers on grasping a moving object among moving obstacles
+whilst the environment continues to move during their computation. We simulate an assembly line
+(Fig.~\ref{fig:teaser}) in which a KUKA iiwa arm with a Schunk WSG gripper picks one of six YCB
+objects~\cite{calli2015ycb} from a conveyor moving at 0.05--0.3\,m/s, whilst up to four obstacles cross the workspace. We
+implement a reactive quadratic program (A), a space-time RRT (B), a space-time trajectory optimizer (C) and a neural policy
+(D). The neural policy is trained in three stages, in which it first imitates the trajectory optimizer, then learns from the
+optimizer's corrections and finally improves through trial and error. We refer to the time between a controller observing
+the scene and its command taking effect as its thinking delay. This study had one primary and two secondary aims.
+
+\noindent Primary
 \begin{enumerate}
-  \item[Q1] How many scenes does each controller solve, and how does it fail?
-  \item[Q2] How does success change as the thinking delay grows?
-  \item[Q3] Can a safety filter remove the neural policy's collisions?
+  \item To determine how often each controller succeeds relative to the others, and the ways in which each one fails.
+\end{enumerate}
+\noindent Secondary
+\begin{enumerate}
+  \setcounter{enumi}{1}
+  \item To determine how the success of each controller changes as its thinking delay increases.
+  \item To determine how much each stage of training contributes to the success of the learned policy.
 \end{enumerate}
 
-The contributions are (i) a Drake benchmark for dynamic grasping among moving obstacles, whose scenes and scoring
-were revised until a controller had to adapt to the obstacles and hold the object to the end; (ii) four controllers
-built on one world model and one harness; and (iii) a comparison of them, including under scaled thinking delay
-with ten repeats per condition. Code, scenes and data are in the project repository.
+For the second aim, as planning times in previous work are 20--500 times longer than the control step of a reactive
+controller~\cite{haviland2021neo}, we hypothesise that controllers that plan a whole path become less successful
+than controllers that choose only the next motion as the time available becomes tighter, for example because of faster obstacles or
+assembly lines. We test this by increasing the thinking delay.
 
 % ---------------------------------------------------------------------------------------------------
 \section{Related Work}
 
-Prior work separates into methods that track a moving target in a free workspace and methods that avoid
-moving obstacles; we review both, then the four controller families we build on, and prior treatment of
+Prior work separates into methods that grasp a moving target and methods that avoid moving obstacles; we review both, then the four controller families we build on, and prior treatment of
 computation time.
 
 \textbf{Dynamic grasping.} Allen et al.~\cite{allen1993tracking} tracked and grasped a moving object with
-a visual servoing loop on a hand-eye system. Marturi et al.~\cite{marturi2019dynamic} plan grasps and
-trajectories for objects moving along unknown paths, and Akinola et al.~\cite{akinola2021dynamic} choose
-grasps by reachability and the object's motion, replanning as the object moves. These works concentrate
-on the target and assume a free workspace. Adding obstacles that move makes \emph{when} the arm is
+fixed cameras and predictive control of the arm. Marturi et al.~\cite{marturi2019dynamic} plan grasps and
+trajectories for objects that move in unpredictable ways, and Akinola et al.~\cite{akinola2021dynamic} choose
+grasps by reachability and the object's motion, replanning as the object moves. These works concentrate on the target; where
+Marturi et al.\ and Akinola et al.\ consider obstacles, the obstacles are static. Adding obstacles that move makes \emph{when} the arm is
 somewhere as important as where.
 
 \textbf{Planning among moving obstacles.} Velocity obstacles~\cite{fiorini1998velocity} reason about
-collisions in velocity space for agents with simple shapes. Sampling-based planners scale to arms;
+collisions in velocity space and give the analysis for circular robots and obstacles in the plane. Sampling-based planners scale to arms;
 RRT-Connect~\cite{kuffner2000rrtconnect} grows two trees toward each other in configuration space, and
 ST-RRT*~\cite{grothe2022strrt} extends bidirectional search to space-time, with time as an unbounded
 dimension, velocity-bounded edges and sampling restricted to states reachable in time. Our planner (B)
-follows ST-RRT*'s formulation but searches for the first feasible path to one of many timed goals,
-replans continuously, and adds acceleration constraints so that the result is executable.
+follows ST-RRT*'s formulation but stops at the first feasible path, replans continuously, and adds acceleration constraints so that the result is executable.
 VAMP~\cite{thomason2024vamp} shows that vectorized collision checking lets sampling planners run in
 microseconds; we did not adopt it, and collision checking remains (B)'s bottleneck.
 
 \textbf{Reactive control.} Potential fields~\cite{khatib1986realtime} and velocity
-dampers~\cite{faverjon1987local} keep a manipulator away from obstacles inside the control loop.
+dampers~\cite{faverjon1987local} keep a manipulator away from obstacles with local rules evaluated at each step.
 NEO~\cite{haviland2021neo} combines velocity dampers with a differential-IK quadratic program for reactive
-manipulation among obstacles. Such controllers run at kilohertz rates but are local, and stall behind an
-obstacle that must be gone around. Controller (A) is in this family, with dampers against the obstacles'
+manipulation among obstacles. NEO runs at about 100\,Hz. Such controllers are local, and can stall behind an obstacle that must be gone around. Controller (A) is in this family, with dampers against the obstacles'
 predicted swept volume.
 
 \textbf{Trajectory optimization.} CHOMP~\cite{ratliff2009chomp} and TrajOpt~\cite{schulman2014trajopt}
 optimize whole trajectories against collision costs or constraints. Drake's kinematic trajectory
 optimization~\cite{tedrake2019drake,tedrake2024manipulation} optimizes B-spline trajectories with free
-duration under general constraints, solved with SNOPT~\cite{gill2005snopt}. These methods produce smooth,
-fast motion, are sensitive to their initial guess, and give no guarantee on solve time. Controller (C)
+duration under general constraints, solved with SNOPT~\cite{gill2005snopt}. These methods produce smooth motion,
+but they depend on their initial guess and may fail to find a solution. Controller (C)
 seeds the optimizer with collision-aware IK and evaluates its collision constraints at the time the
 trajectory reaches each point.
 
 \textbf{Learning from planners.} Motion Policy Networks~\cite{fishman2022mpinets} train a
 neural policy on millions of planner trajectories and run faster than the planners they imitate.
-DAgger~\cite{ross2011dagger} corrects the distribution shift of behavior cloning by labelling the learner's
+DAgger~\cite{ross2011dagger} addresses the distribution shift of behavior cloning by labelling the learner's
 own states with the expert, and PPO~\cite{schulman2017ppo} with generalized advantage
-estimation~\cite{schulman2016gae} improves a policy on its own reward. Policy (D) combines the three with
-(C) as the expert.
+estimation~\cite{schulman2016gae} improves a policy on its own reward. Policy (D) combines behavior cloning, a variant of DAgger and PPO, with (C) as the expert.
 
-\textbf{Computation as part of the problem.} Real-time reinforcement learning~\cite{ramstedt2019rtrl}
-formalises the fact that an agent's action takes effect one step late because the agent needs a step to
-compute it. Our harness measures that delay instead of fixing it, and treats its scale as an experimental
+\textbf{Computation as part of the problem.} Real-time reinforcement
+learning~\cite{ramstedt2019rtrl} models the time an agent needs to choose an action as a delay of exactly one step.
+Our harness measures that delay instead of fixing it, and treats its scale as an experimental
 variable.
 
 % ---------------------------------------------------------------------------------------------------
@@ -185,7 +214,7 @@ controller would look instantaneous. Instead, a command computed in $w$ seconds 
 effect $k\,w$ seconds of simulated time later (its \emph{thinking delay}), and the previous command keeps executing meanwhile. A
 trajectory that would make the arm jump when it takes effect (more than 0.02\,rad from the executing
 one) is rejected as late. The \emph{delay scale} $k$ is 1 in the main evaluation, i.e.\ the evaluation
-machine in real time. Sec.~\ref{sec:q2} varies it: at $k=0$ computation takes no time, and $k>1$ stands for a slower computer.
+machine in real time. Sec.~\ref{sec:q2} varies $k$. At $k=0$ computation takes no time, and $k>1$ stands for a slower computer.
 
 \textbf{Outcomes.} An episode ends in one of four outcomes. A \emph{collision} is any contact between
 a robot link and an obstacle, the cart, the floor or the target (other than the gripper touching the
@@ -210,8 +239,7 @@ the course's hardware station~\cite{tedrake2024manipulation}; simulation only.
 \label{sec:approach}
 
 Fig.~\ref{fig:architecture} shows the shared system. All four controllers implement the same
-\texttt{Controller} interface, read the same world model, and query the same collision geometry: a
-kinematic copy of the Drake scene in which every obstacle, the cart and the target are placed at their
+\texttt{Controller} interface, read the same world model, and query the same collision geometry, which is a kinematic copy of the Drake scene in which every obstacle, the cart and the target are placed at their
 predicted poses at a queried time $t$, so that signed distances between the robot at $q$ and the world at
 $t$ are available for any $(q, t)$. For each controller we state the design choice, the mechanisms
 that follow from it, and its drawback. The full formulations, with every parameter value, are in
@@ -247,12 +275,11 @@ App.~\ref{app:methods}.
 \subsection{(A) Reactive QP with velocity dampers}
 
 The reactive controller does not plan. Every 10\,ms it solves one quadratic program for the joint
-velocities $\dot q$ that make the gripper track a target twist $V$: a proportional pull toward the current
+velocities $\dot q$ that make the gripper track a target twist $V$, which is a proportional pull toward the current
 phase's target pose plus the cart's velocity as feedforward. The phases are wait, approach (10\,cm above
 the grasp), descend, close and lift. Obstacle avoidance enters through constraints. For
 every robot--world pair $i$ closer than 25\,cm, with signed distance $\phi_i$, unit normal $n_i$ and
-witness-point Jacobian $J_{r,i}$, a velocity damper~\cite{faverjon1987local,haviland2021neo} limits how
-fast the pair may close:
+witness-point Jacobian $J_{r,i}$, a velocity damper~\cite{faverjon1987local,haviland2021neo} limits how fast the pair may close,
 \begin{equation}
 \begin{aligned}
 \min_{\dot q,\, s\ge0}\ & \lVert W(J\dot q - V)\rVert^2 + \lambda\lVert\dot q\rVert^2 + \mu\lVert\dot q-\dot q_{\text{prev}}\rVert^2\\
@@ -304,8 +331,8 @@ along with the object, descends, closes, and lifts it with minimum-jerk profiles
 v_{\max,j}(t_b-t_a)$ for every joint $j$, and the robot is collision-free along it with the world at the
 matching times. As in ST-RRT*~\cite{grothe2022strrt}, samples are drawn only from the space-time
 ``double cone'' of states reachable from the start in time and from which some goal is still reachable.
-Unlike ST-RRT*, the goal tree is rooted at \emph{many} goals, one per intercept time and arm posture, so a
-single search considers all of them, and the planner stops at the first connection. A shortcutting pass
+As in ST-RRT*, the goal tree can have many roots; ours has one per intercept time and arm posture. The planner stops
+at the first connection, where ST-RRT* goes on improving the arrival time. A shortcutting pass
 replaces sub-paths with straight edges while keeping the knot times, so the arrival time does not change.
 
 \textbf{Goals.} Intercept times span from 0.5\,s before the object becomes reachable until the tail no
@@ -313,12 +340,11 @@ longer fits in the episode. IK families are seeded with their own solution at th
 family is a consistent arm posture. When a pre-grasp or tail collides, the planner searches the elbow's
 self-motion, the one-dimensional null space of the gripper pose, since obstacles meet the elbow more often than the hand. Grasp candidates are top-down along both horizontal axes and tilted by $\pm35^\circ$.
 
-\textbf{Executable motion.} A space-time plan cannot be retimed afterwards, for instance by
+\textbf{Executable motion.} A space-time plan cannot safely be retimed afterwards, for instance by
 TOPP-RA~\cite{pham2018toppra}, because obstacle avoidance depends on its timing. The executed motion is
 therefore a $C^1$ cubic Hermite curve through the knots at their times, and the acceleration limit has to
-be enforced during the search: every knot must satisfy $|v_{\text{out}}-v_{\text{in}}|_j \le
-a_{\max,j}\min(h_{\text{in}},h_{\text{out}})/6$, with $a_{\max}$ a fraction of the reference limits used
-for the iiwa in~\cite{kiemel2024jerk}. Extensions project their velocity into this window instead of
+be enforced during the search. Every knot must satisfy $|v_{\text{out}}-v_{\text{in}}|_j \le
+a_{\max,j}\min(h_{\text{in}},h_{\text{out}})/6$, with $a_{\max}$ a fraction of the acceleration limits selected for a KUKA iiwa in~\cite{kiemel2024jerk}. Extensions project their velocity into this window instead of
 rejecting samples, and the trees are joined by exact single-edge shots that satisfy it at both ends.
 Before use, every plan is checked for joint limits, 95\% of the velocity limits, the acceleration limits,
 joint torques by inverse dynamics (within 90\% of the datasheet), and collisions.
@@ -341,7 +367,7 @@ collision check from predictions seconds ahead.
 (C) plans the whole grasp once, as a continuous optimization
 whose constraints are evaluated at the time the trajectory reaches each point, and spends its time on
 initial guesses instead of replanning. The approach is a clamped cubic B-spline $q(s)=\sum_j b_j(s)P_j$
-executed at $t=t_0+sT$, found by Drake's \texttt{KinematicTrajectoryOptimization}:
+executed at $t=t_0+sT$, found by Drake's \texttt{KinematicTrajectoryOptimization},
 \begin{equation}
 \begin{aligned}
 \min_{P,\,T}\ & T + 0.1\textstyle\sum_j \lVert P_{j+1}-P_j\rVert^2\\
@@ -373,12 +399,12 @@ until 1.2\,s before the object leaves reach. If an obstacle would hit the parked
 plan, or even a dodge, can arrive too late, and that a trajectory once committed is executed against the
 forecast it was planned with.
 
-\subsection{(D) Learned policy: BC $\to$ DAgger $\to$ PPO}
+\subsection{(D) Learned policy (BC $\to$ DAgger $\to$ PPO)}
 
-(D) moves the computation to training time. A $3\times512$ ReLU MLP runs every 0.1\,s. Its 84 inputs are the exact state: joint positions and commanded velocities, gripper opening and
+(D) moves the computation to training time. A $3\times512$ ReLU MLP runs every 0.1\,s. Its 84 inputs describe the exact state through joint positions and commanded velocities, gripper opening and
 pose, the grasp-pose error in the gripper frame, the object's velocity and width, the four nearest
 obstacles (relative position, velocity, half extents, distance to the robot, presence flag), and the times
-until the object enters and leaves reach. It outputs the means of eight Gaussian actions: seven joint
+until the object enters and leaves reach. It outputs the means of eight Gaussian actions, which are seven joint
 target velocities (through $\tanh$, reached by an acceleration-limited ramp) and the gripper width, with
 learned, state-independent noise. All inputs except the two
 times describe the present.
@@ -388,9 +414,9 @@ includes a test scene, in three stages.
 \begin{enumerate}
   \item \emph{Behavior cloning} on 34{,}981 successful episodes of (C) (4.4M state-action pairs), with
     small state noise.
-  \item \emph{DAgger}~\cite{ross2011dagger}: after some policy episodes, the policy's actions are replayed
+  \item \emph{DAgger}, in a variant of~\cite{ross2011dagger}, which labels every state the learner visits. After some policy episodes, the policy's actions are replayed
     up to a random time before failure, (C) plans from the moving robot with the simulation paused, and,
-    if (C) succeeds, its actions become labels (5.0M in all).
+    if (C) succeeds, its actions from there on become labels (5.0M in all). ``DAgger'' below means this variant.
   \item \emph{PPO}~\cite{schulman2017ppo} with GAE ($\gamma=0.99$, $\lambda=0.95$)~\cite{schulman2016gae},
     in its decoupled form for asynchronous workers~\cite{hilton2022batch}, with an imitation loss on
     (C)'s demonstrations and DAgger labels whose weight is ramped down as the PPO weight ramps up.
@@ -430,14 +456,14 @@ run three settings on the held-out set as a diagnostic, including the one chosen
 
 This section gives the scenes, protocol and metrics shared by every result in Sec.~\ref{sec:results}.
 
-\textbf{Scene sets.} The main evaluation uses 214 fixed scenes:
+\textbf{Scene sets.} The main evaluation uses three sets of scenes, 214 in all.
 \begin{itemize}
-  \item \emph{dev} (20): generated scenes used during development;
-  \item \emph{preset grids} (114): a 0.4\,m post (48) or a thin plank (48) that crosses the straight line
+  \item \emph{dev} (20 scenes) are generated scenes used during development;
+  \item \emph{preset grids} (114 scenes) have a 0.4\,m post (48) or a thin plank (48) that crosses the straight line
     from the base to the object exactly when a direct grasp would happen, gridded over target speed,
     obstacle speed and crossing time, and a 1.6\,m pillar that can only be passed on one side, combined
     with a faster post (18);
-  \item \emph{held-out} (80): generated from a separate seed and not used for tuning, although some of its
+  \item \emph{held-out} (80 scenes) are generated from a separate seed and not used for tuning, although some of its
     failures were inspected during development.
 \end{itemize}
 The delay test of Sec.~\ref{sec:q2} uses the 80 held-out scenes only. Every controller gets the same scenes.
@@ -459,7 +485,7 @@ we report the mean and standard deviation over repeats. Repeats of one scene are
 controllers by averaging each scene over its repeats and giving a 95\% bootstrap interval over the 80 scenes. The cluster's cores are slower than the laptops', so its real time ($k=1$) lowers the planners by 5--6 scenes relative to Table~\ref{tab:success} ((B) 56.7 vs.\ 63, (C) 66.1 vs.\ 72
 on the same scenes, (A) and (D) unchanged); so the two sets of counts are not interchangeable.
 
-\textbf{Metrics.} Each metric maps to a design goal: success and the failure mode (G1, G2); time from
+\textbf{Metrics.} Each metric maps to a design goal. We report success and the failure mode (G1, G2); time from
 the object entering reach to the grasp (G1); minimum obstacle clearance (G2); peak commanded joint speed
 and peak joint torque from inverse dynamics, as fractions of the limits (G3); and compute per plan or per
 decision, including failed attempts (G4). The filtered policy ran on a
@@ -469,15 +495,16 @@ cluster node; the plain policy re-run on the cluster reproduced its 193 successe
 \section{Results}
 \label{sec:results}
 
-Sec.~\ref{sec:q1} answers Q1 on all 214 scenes, Sec.~\ref{sec:q2} answers Q2 on the 80 held-out scenes, and
-Sec.~\ref{sec:shield} answers Q3. Sec.~\ref{sec:goals} returns to the design goals of Sec.~\ref{sec:problem}.
+We address the primary aim on all 214 scenes (Sec.~\ref{sec:q1}). We then report the contribution of each stage of training (Sec.~\ref{sec:stages})
+and the effect of thinking delay on the 80 held-out scenes (Sec.~\ref{sec:q2}). As the learned policy collides more often than the other three controllers, we also report a follow-up
+experiment with a safety filter (Sec.~\ref{sec:shield}), and return to the design goals of Sec.~\ref{sec:problem} in Sec.~\ref{sec:goals}.
 
-\subsection{Q1: Relative performance and failure modes}
+\subsection{Relative success and modes of failure}
 \label{sec:q1}
 
 \begin{table}[t]
   \centering
-  \caption{Successes per scene set (measured latency, scored to the end of each scene). Bold: best.}
+  \caption{Successes per scene set (measured latency, scored to the end of each scene). The best values are bold.}
   \label{tab:success}
   \setlength{\tabcolsep}{3pt}\small
   \begin{tabular}{@{}lccccc@{}}
@@ -533,7 +560,7 @@ Sec.~\ref{sec:shield} answers Q3. Sec.~\ref{sec:goals} returns to the design goa
       \legend{success, collision, timeout, dropped}
     \end{axis}
   \end{tikzpicture}
-  \caption{Outcomes on all 214 scenes. The methods differ in how they fail as well as in how often: (A)
+  \caption{Outcomes on all 214 scenes. The methods differ in how they fail as well as in how often. (A)
   and (B) time out when they cannot get past an obstacle, while the learned policy almost never times
   out and collides instead.}
   \label{fig:outcomes}
@@ -543,8 +570,7 @@ The optimizer (C) solves the most scenes (195 of 214, 91\%) and grasps faster th
 the other two non-learned controllers (median 1.60\,s after the object comes into reach), with the lowest obstacle clearance of the
 planners (4.1\,cm) and 9 collisions (Table~\ref{tab:success}, Fig.~\ref{fig:outcomes}; motion quality in
 Table~\ref{tab:quality}). The space-time planner (B) is the only method with no collisions and no drops in
-all 214 scenes, and its motion stays at 34\% of the torque limits. Its 41 failures are all timeouts: when it
-finds no safe plan it abstains. The reactive controller (A) times out in 71 scenes, mostly behind
+all 214 scenes, and its motion stays at 34\% of the torque limits. Its 41 failures are all timeouts. When it finds no safe plan it abstains. The reactive controller (A) times out in 71 scenes, mostly behind
 obstacles that must be gone around; it grasps 2 of the 18 pillar scenes, against 6 for (B) and 10 for
 (C). Its velocity steps between phases also exceed the torque limits (median peak 2.2$\times$), so (A)
 fails G3 even when it succeeds. PPO (D) solves 193 (90\%), two fewer than (C), with decisions of about 1.2\,ms; it is the best method on the preset grids (113 of 114), which resemble its
@@ -560,13 +586,13 @@ Fig.~\ref{fig:examples} shows held-out scenes in which the methods differ.
   \centering
   \includegraphics[width=\columnwidth]{delay.pdf}
   \caption{Scenes solved, of the 80 held-out scenes, against the delay scale $k$ (mean and s.d.\ over ten repeats;
-  $k=0$: no delay, $k=1$: the cluster in real time). From $k=4$, PPO and the reactive controller solve the most.}
+  $k=0$ is no delay and $k=1$ is the cluster in real time). From $k=4$, PPO and the reactive controller solve the most.}
   \label{fig:compute}
 \end{figure}
 
 \begin{table}[!t]
   \centering
-  \caption{Mean successes of 80 held-out scenes over ten repeats, against the delay scale $k$. Bold: best per column.}
+  \caption{Mean successes of 80 held-out scenes over ten repeats, against the delay scale $k$. The best value in each column is bold.}
   \label{tab:sweep}
   \setlength{\tabcolsep}{5pt}\footnotesize
   \begin{tabular}{@{}l cccccc@{}}
@@ -582,6 +608,17 @@ Fig.~\ref{fig:examples} shows held-out scenes in which the methods differ.
   \end{tabular}
 \end{table}
 
+\textbf{Which failures were possible to avoid.} All success rates in this paper count every scene, including any that
+may be impossible. A scene is certainly possible if some controller solved it. Counting every run we made of (A)--(D) at any delay
+scale and with any prediction error, 78 of the 80 held-out scenes were solved at least once (\texttt{mix\_0007} and
+\texttt{0038} only in a few runs of (C) with wrong speed predictions, where the simulated scene is unchanged). Two
+scenes, \texttt{mix\_0014} and \texttt{0059}, were never solved, and the certification below finds no grasp for (B) in
+either. They may be impossible, though we did not prove it. PPO solves 18 of the 20 dev scenes and 113 of the 114 grid
+scenes, so at least $18+113+78=209$ of the 214 scenes are possible and at most 5 are unknown. At least 14 of (C)'s 19
+failures, 16 of PPO's 21, 36 of (B)'s 41 and 77 of (A)'s 82 are therefore on possible scenes. Over the 78 possible
+held-out scenes at $k=1$, (A) solves 67\%, (B) 73\%, (C) 85\% and PPO 79\%; at $k=8$ they solve 67\%, 11\%, 3\% and
+78\%. The order at each of these delays is the same as over all 80.
+
 \textbf{Whether (B)'s abstentions are correct.} To tell whether (B) missed grasps that were possible, we
 certified each held-out scene it did not grasp (Table~\ref{tab:cert}). An exhaustive goal search (dense
 intercept times, many IK seeds and elbow postures, (B)'s grasp candidates and tail) tests whether any goal
@@ -590,7 +627,7 @@ whether a plan to one exists; repeating the oracle at higher acceleration limits
 scene needs. In 7 scenes no goal exists at all, and in 6 more goals exist but even the oracle finds no
 plan within (B)'s limits (two become possible at $1.33\times$ its acceleration). At most 67 of the 80
 held-out scenes are therefore solvable within (B)'s grasp model and limits, and (B) grasps 63. The oracle
-solves the remaining 4 at (B)'s own limits, so those scenes were missed for lack of compute online. The verdicts are relative to (B)'s goals: (C), with its own grasp poses and seeding, grasps 9 of
+solves the remaining 4 at (B)'s own limits, so those scenes were missed for lack of compute online. The verdicts are relative to (B)'s goals. (C), with its own grasp poses and seeding, grasps 9 of
 the 17 scenes, including one with no goal for (B) and three where (B)'s oracle fails, so (B)'s gap to (C)
 on the held-out set is mostly goal coverage and partly compute. (D) grasps 5 of the 17, and in all 7
 scenes with no goal for (B) it collides where (B) abstains.
@@ -617,11 +654,14 @@ scenes with no goal for (B) it collides where (B) abstains.
 \end{table}
 
 \textbf{Late plans.} (B) needs 862\,ms and (C) 1.5\,s per plan, (A) and (D) about a
-millisecond per decision. Because computation takes simulated time, slow plans fail in a specific way: 7 of (C)'s 9
+millisecond per decision. Because computation takes simulated time, slow plans fail in a specific way. Seven of (C)'s 9
 collisions are pillar scenes in which the dodge takes 1.4--20\,s to compute, and in the other two the arm
 is hit while parked as a late first plan arrives (Fig.~\ref{fig:ppo}).
 
-\textbf{Learning stages.} The three training stages of one network show where its performance comes from. Behavior
+\subsection{Contribution of each stage of training}
+\label{sec:stages}
+
+The three training stages of one network show where its performance comes from. Behavior
 cloning solves 151 scenes (71\%) with 58 collisions, DAgger 155 (72\%) with 57, and PPO 193 (90\%) with 17. Most of the
 gain comes from PPO, and most of that gain is fewer collisions.
 
@@ -643,11 +683,11 @@ gain comes from PPO, and most of that gain is fewer collisions.
     \includegraphics[width=0.24\textwidth]{frames/mix_0079_2.jpg} &
     \includegraphics[width=0.24\textwidth]{frames/mix_0079_3.jpg} \\
   \end{tabular}
-  \caption{Held-out examples. \emph{Top} (\texttt{mix\_0036}, \vid{mix_0036}): all three grasp the mustard
+  \caption{Held-out examples. \emph{Top} (\texttt{mix\_0036}, \vid{mix_0036}) All three grasp the mustard
   bottle, but it slips out of (A)'s gripper right after the lift. \emph{Middle} (\texttt{mix\_0043},
-  \vid{mix_0043}): two boxes and a sphere pass the arm; (A) grasps late and flings the bottle away while
+  \vid{mix_0043}) Two boxes and a sphere pass the arm; (A) grasps late and flings the bottle away while
   swerving around the sphere, (B) never leaves its escape pose, and only (C) holds the object.
-  \emph{Bottom} (\texttt{mix\_0079}, \vid{mix_0079}): three boxes and a sphere crowd the arm; (A) cannot
+  \emph{Bottom} (\texttt{mix\_0079}, \vid{mix_0079}) Three boxes and a sphere crowd the arm; (A) cannot
   get past them, (B) escapes and times out, and (C)'s plan arrives too late, so a box hits the parked arm.
   This scene is one of the six that even (B)'s oracle cannot solve.}
   \label{fig:examples}
@@ -664,27 +704,27 @@ gain comes from PPO, and most of that gain is fewer collisions.
   \label{fig:ppo}
 \end{figure}
 
-\subsection{Q2: Success as the thinking delay grows}
+\subsection{Success as the thinking delay increases}
 \label{sec:q2}
 
 We multiply every controller's measured computation time by $k\in\{0, 0.5, 1, 2, 4, 8\}$ before it elapses on the
 simulated clock. The scenes and their speeds stay the same. Each planner is told $k$, so that its plans are not all
-rejected as late: (B) keeps its 0.5\,s cycle and searches $1/k$ of the time per plan, and (C) keeps its search and
+rejected as late. (B) keeps its 0.5\,s cycle and searches $1/k$ of the time per plan, and (C) keeps its search and
 starts planning $k$ times earlier.
 
 The results support the hypothesis (Fig.~\ref{fig:compute}, Table~\ref{tab:sweep}). From $k=0$ to $k=8$, (B) falls
 from 63.9 to 8.4 scenes and (C) from 71.6 to 2.7. (A) stays between 51 and 54 and PPO between 61 and 65, because each of
 their decisions takes only a few milliseconds. At $k=0$ and $k=0.5$, (C) leads PPO by 6.6 scenes (95\% interval 1.2 to
-12.4) and 9.3 (4.2 to 15.1). At $k=1$ and $k=2$ the two cannot be separated: the differences are $+4.1$ and $-2.7$, and
+12.4) and 9.3 (4.2 to 15.1). At $k=1$ and $k=2$ the two cannot be separated. The differences are $+4.1$ and $-2.7$, and
 both intervals contain zero. At $k=4$, PPO leads (C) by 41.2 (31.6 to 50.3), and at $k=8$ by 58.2 (50.4 to 65.3).
 (A) is also ahead of both planners at $k=4$. The choice between planning and PPO therefore depends on how much time
 the controller has.
 
-\subsection{Q3: A safety filter for the policy}
+\subsection{Follow-up with a safety filter for the learned policy}
 \label{sec:shield}
 
 On the 214 scenes, the filter reduces PPO's collisions from 17 to 2 and leaves the number of successes at 193
-(Table~\ref{tab:success}). The remaining failures change type: timeouts rise from 1 to 14 and drops from 3 to 5. The
+(Table~\ref{tab:success}). The remaining failures change type. Timeouts rise from 1 to 14 and drops from 3 to 5. The
 policy was trained without the filter. On the held-out scenes at $k=1$ the filtered policy solves 65.0 against 62.0,
 a difference whose interval contains zero ($-1.0$ to $8.0$). The filter also takes a median of 4\,ms per decision, and it did worse with more delay. At $k=8$ the filtered policy falls to 50.2 scenes, 10.7 below
 the plain policy (4.4 to 17.4 below); most of the added failures are drops (16.5 against 3.0). We did not isolate the
@@ -730,7 +770,7 @@ timeouts.
 
 Three directions follow. The first is to train more seeds, for statistical power. The second is to estimate the motion
 of the object and obstacles from cameras and to give the planners a measure of how uncertain that estimate is. The third
-is to combine methods by the time available: plan with the optimizer when there is time, and use PPO when there is not.
+is to combine methods by the time available, so that the robot plans with the optimizer when there is time and uses PPO when there is not.
 The open problem there is how to predict, before planning, whether a plan will be ready in time.
 
 % ---------------------------------------------------------------------------------------------------
@@ -742,6 +782,24 @@ designed and the scenes were implemented. Claude and ChatGPT were used to help s
 before being revised by the authors.
 
 \begin{thebibliography}{99}
+
+\bibitem{ifr2025}
+International Federation of Robotics, ``Executive summary World Robotics 2025 Industrial Robots,'' 2025. [Online].
+Available: https://ifr.org/img/worldrobotics/Executive\_Summary\_WR\_2025\_Industrial\_Robots.pdf
+
+\bibitem{villani2018survey}
+V.~Villani, F.~Pini, F.~Leali, and C.~Secchi, ``Survey on human--robot collaboration in industrial settings:
+Safety, intuitive interfaces and applications,'' \emph{Mechatronics}, vol.~55, pp.~248--266, 2018.
+
+\bibitem{foster2012bar}
+M.~E. Foster, A.~Gaschler, M.~Giuliani, A.~Isard, M.~Pateraki, and R.~P.~A. Petrick, ``Two people walk into a
+bar: Dynamic multi-party social interaction with a robot agent,'' in \emph{Proc. ACM Int. Conf. Multimodal
+Interact. (ICMI)}, 2012, pp.~3--10.
+
+\bibitem{wu2023tidybot}
+J.~Wu, R.~Antonova, A.~Kan, M.~Lepert, A.~Zeng, S.~Song, J.~Bohg, S.~Rusinkiewicz, and T.~Funkhouser,
+``TidyBot: Personalized robot assistance with large language models,'' \emph{Auton. Robots}, vol.~47, no.~8,
+pp.~1087--1102, 2023.
 
 \bibitem{allen1993tracking}
 P.~K. Allen, A.~Timcenko, B.~Yoshimi, and P.~Michelman, ``Automated tracking and grasping of a moving
@@ -755,7 +813,7 @@ vol.~43, no.~5, pp.~1241--1256, 2019.
 
 \bibitem{akinola2021dynamic}
 I.~Akinola, J.~Xu, S.~Song, and P.~K. Allen, ``Dynamic grasping with reachability and motion
-awareness,'' in \emph{Proc. IEEE/RSJ Int. Conf. Intell. Robots Syst. (IROS)}, 2021.
+awareness,'' in \emph{Proc. IEEE/RSJ Int. Conf. Intell. Robots Syst. (IROS)}, 2021, pp.~9422--9429.
 
 \bibitem{fiorini1998velocity}
 P.~Fiorini and Z.~Shiller, ``Motion planning in dynamic environments using velocity obstacles,''
@@ -767,7 +825,7 @@ J.~J. Kuffner and S.~M. LaValle, ``RRT-Connect: An efficient approach to single-
 
 \bibitem{grothe2022strrt}
 F.~Grothe, V.~N. Hartmann, A.~Orthey, and M.~Toussaint, ``ST-RRT*: Asymptotically-optimal bidirectional
-motion planning through space-time,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2022.
+motion planning through space-time,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2022, pp.~3314--3320.
 
 \bibitem{thomason2024vamp}
 W.~Thomason, Z.~Kingston, and L.~E. Kavraki, ``Motions in microseconds via vectorized sampling-based
@@ -799,7 +857,7 @@ R.~Tedrake and the Drake Development Team, ``Drake: Model-based design and verif
 2019. [Online]. Available: https://drake.mit.edu
 
 \bibitem{tedrake2024manipulation}
-R.~Tedrake, \emph{Robotic Manipulation: Perception, Planning, and Control}, course notes for MIT 6.4210.
+R.~Tedrake, \emph{Robotic Manipulation: Perception, Planning, and Control}, course notes for MIT 6.421, 2026.
 [Online]. Available: http://manipulation.mit.edu
 
 \bibitem{gill2005snopt}
@@ -852,6 +910,10 @@ Mag.}, vol.~22, no.~3, pp.~36--52, 2015.
 S.~Fujimoto and S.~S. Gu, ``A minimalist approach to offline reinforcement learning,'' in \emph{Adv.
 Neural Inf. Process. Syst. (NeurIPS)}, 2021.
 
+\bibitem{fujimoto2018td3}
+S.~Fujimoto, H.~van Hoof, and D.~Meger, ``Addressing function approximation error in actor-critic methods,'' in
+\emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2018, pp.~1587--1596.
+
 \bibitem{ball2023rlpd}
 P.~J. Ball, L.~Smith, I.~Kostrikov, and S.~Levine, ``Efficient online reinforcement learning with offline
 data,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2023.
@@ -880,7 +942,7 @@ Values are those of the 214-scene evaluation, which builds every controller with
 
 \emph{Notation.} \emph{Robot:} $q,\dot q,\ddot q$: joint positions, velocities, accelerations; $q_{lo},q_{hi}$,
 $v_{\max}$: joint limits and speed limits (datasheet); $a_{\text{ref}}=(15,7.5,10,12.5,15,20,20)$\,rad/s$^2$:
-reference joint accelerations~\cite{kiemel2024jerk}; $X_G=(R_G,p_G)$: pose of the WSG body, $\omega_G,v_G$: its
+joint accelerations selected for an iiwa in~\cite{kiemel2024jerk}, our reference values; $X_G=(R_G,p_G)$: pose of the WSG body, $\omega_G,v_G$: its
 angular and linear velocity, $J(q)\in\mathbb R^{6\times7}$: its [angular; linear] Jacobian; opening 0.107\,m
 (open) to 0 (closed). \emph{Scene:} $X^*(t)=(R^*,p^*(t))$: the gripper pose that grasps the object at time $t$
 (top-down; (B) also tries others); $v_{\text{obj}}$: the object's velocity (the cart's); $\hat z$: up; $z_G$, $z^*$:
@@ -1342,7 +1404,7 @@ L_{\text{BC}}={}&\tfrac18\textstyle\sum_i\big(\tanh\mu_{\theta,i}(o')-a^*_i\big)
 \end{aligned}
 \end{equation}
 
-\emph{DAgger} (labels on states the policy itself reaches). With probability $p_{\text{lab}}$ after a policy
+\emph{DAgger} variant (labels on (C)'s recoveries from states the policy itself reaches). With probability $p_{\text{lab}}$ after a policy
 episode, its actions are replayed up to $t_{\text{sw}}\sim U[0,t_{\text{fail}}-0.2\,\text{s}]$ ($t_{\text{fail}}$:
 first collision, else grasp, else end); (C) then plans from the moving $(q,\dot q)$ with the simulation paused, and if
 it succeeds its actions $a^*$ from $t_{\text{sw}}$ on are labels.
@@ -1358,7 +1420,7 @@ L_\sigma&=\hat{\mathbb E}\textstyle\sum_i\big[\min(e_i^2,9\sigma_i^2)/(2\sigma_i
 \end{aligned}
 \end{equation}
 with $\rho=\pi_\theta(u|o)/\pi_{\text{prox}}(u|o)$ and $w_{\text{IS}}=\min(\pi_{\text{prox}}/\pi_{\text{beh}},2)$
-(decoupled PPO~\cite{hilton2022batch}: $\pi_{\text{prox}}$ the policy at the update's start, $\pi_{\text{beh}}$ the one
+(decoupled PPO~\cite{hilton2022batch}, with our cap of 2 on the weight: $\pi_{\text{prox}}$ the policy at the update's start, $\pi_{\text{beh}}$ the one
 the worker acted with); $\hat A$: GAE ($\gamma=0.99$, $\lambda_{\text{GAE}}=0.95$), normalized per batch;
 $\bar\sigma^2=\sg(\text{mean of the joints' }\sigma_i^2)$; $e_i=\operatorname{atanh}a^*_i-\sg\mu_{\theta,i}(o')$, the
 expert's residual ($\mu$ clipped like $\operatorname{atanh}a^*$; gripper:
@@ -1437,11 +1499,12 @@ of the object and obstacles as well as the two times.
 \section{Off-policy fine-tuning}
 \label{app:finetune}
 
-We also tried to improve the PPO policy off-policy, using (C)'s demonstrations directly. With TD3+BC~\cite{fujimoto2021td3bc}
-(clipped double-Q critics, batches mixed with demonstrations~\cite{ball2023rlpd}, an anchor to the starting policy), the
+We also tried to improve the PPO policy off-policy, using (C)'s demonstrations directly. With an online variant of
+TD3+BC~\cite{fujimoto2021td3bc}, whose cloning term pulls toward the starting policy instead of the demonstrations
+(clipped double-Q critics~\cite{fujimoto2018td3}, batches half demonstrations and half online data~\cite{ball2023rlpd}), the
 critics trained alone for 400k steps before the actor was released. At the next validation, success on 50 scenes had fallen
 from 0.86 to $0.16\pm0.05$ in 10 of 10 seeds. Replacing the actor update by advantage-weighted
-regression~\cite{peng2019awr,nair2020awac} kept it at $0.90\pm0.02$ in 10 of 10. A later round with a ten-critic ensemble, a
+regression~\cite{peng2019awr} (see also~\cite{nair2020awac}), with critics of state value in place of the Q-critics, kept it at $0.90\pm0.02$ in 10 of 10. A later round with a ten-critic ensemble, a
 twenty-fold anchor, or both did not prevent the fall (28 of 30 planned runs finished). The stable update
 did not improve the policy on fresh scenes: 0.894 against 0.902 on Train-500 ($p=0.52$) and 195 against 193 on the 214 scenes
 ($p=0.69$). We therefore kept the PPO policy.
