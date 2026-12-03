@@ -171,10 +171,6 @@ solved here with SNOPT~\cite{gill2005snopt}. Nevertheless, these methods depend 
 solution. Our optimizer (C) therefore starts from several initial paths, and checks each point of a path against where
 the obstacles will be when the arm reaches it.
 
-Both types of planner take time to compute, much of which can be spent on checking for collisions.
-VAMP~\cite{thomason2024vamp} has shown that vectorized collision checking allows sampling-based planners to run in
-microseconds. We did not use this approach, and collision checking remains the slowest part of planner (B).
-
 \subsection{Reacting to moving obstacles}
 
 Reactive controllers avoid the need to compute a whole path. Potential fields~\cite{khatib1986realtime} push the arm away
@@ -838,10 +834,6 @@ J.~J. Kuffner and S.~M. LaValle, ``RRT-Connect: An efficient approach to single-
 \bibitem{grothe2022strrt}
 F.~Grothe, V.~N. Hartmann, A.~Orthey, and M.~Toussaint, ``ST-RRT*: Asymptotically-optimal bidirectional
 motion planning through space-time,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2022, pp.~3314--3320.
-
-\bibitem{thomason2024vamp}
-W.~Thomason, Z.~Kingston, and L.~E. Kavraki, ``Motions in microseconds via vectorized sampling-based
-planning,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2024.
 
 \bibitem{khatib1986realtime}
 O.~Khatib, ``Real-time obstacle avoidance for manipulators and mobile robots,'' \emph{Int. J. Robot.
