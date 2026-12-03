@@ -384,22 +384,23 @@ arrive too late to be used. In addition, a plan is not changed once the arm star
 For the learned policy, most of the computation takes place before use. The policy is a neural network with three hidden layers of 512 ReLU units, from which the next motion of the arm is computed every 0.1\,s. Its 84 inputs describe the arm (joint positions, commanded
 velocities, gripper opening and pose), the object (its grasp pose relative to the gripper, velocity and width), the four
 nearest obstacles (relative position, velocity, size, distance and whether each is present), and the times until the
-object enters and leaves reach. Its eight outputs are a target velocity for each of the seven joints, reached
-at limited acceleration, and the width of the gripper.
+object enters and leaves reach. Its eight outputs are a target velocity for each of the seven joints and the width of the gripper.
+Over each 0.1\,s step, the commanded velocity of each joint ramps linearly from its current value to the target.
 
 \textbf{Training.} The policy was trained in three stages on newly generated scenes, of which 60\% resembled the
 held-out scenes and 40\% contained blocking obstacles. None of the 214 test scenes were used.
 \begin{enumerate}
   \item \emph{Behavior cloning (BC).} The policy was trained to imitate 34{,}981 successful episodes of the trajectory optimizer (C),
     comprising 4.4 million pairs of states and actions, with a small amount of noise added to the states.
-  \item \emph{DAgger.} As imitation can lead to states that are absent from the training data, a variant of DAgger~\cite{ross2011dagger} was used. The arm was controlled by the policy until a random time before failure. With the simulation paused, a plan was then computed from that state using (C), and the resulting actions became training data if the episode succeeded (5.0 million in total). Unlike in the original method, the earlier states reached by the policy were not labelled. We refer to this variant as DAgger below.
+  \item \emph{DAgger.} As imitation can lead to states that are absent from the training data, a variant of DAgger~\cite{ross2011dagger} was used. The arm was controlled by the policy until a random time before failure. With the simulation paused, a plan was then computed from that state using (C), and the resulting actions became training data if the episode succeeded (5.0 million in total). Unlike in the original method, the earlier states reached by the policy were not labelled.
   \item \emph{PPO.} Finally, the policy was improved by reinforcement learning using PPO~\cite{schulman2017ppo} with
     GAE ($\gamma=0.99$, $\lambda=0.95$)~\cite{schulman2016gae}, in its decoupled form for asynchronous
     workers~\cite{hilton2022batch}. The weight given to imitating (C) was gradually reduced as that of PPO increased.
 \end{enumerate}
 In the final stage, the policy was rewarded for approaching the grasp pose and for keeping clear of obstacles, the carrier and
 the floor, using potential-based shaping~\cite{ng1999shaping}. It also received a bonus for closing the gripper at the grasp
-pose whilst moving with the object, $+1$ for success, $-1$ for a collision or drop, and $-2$ for a failure after success.
+pose whilst moving with the object. The outcome added $+1$ for success, $-1$ for a collision or drop, and $-2$ for a
+failure after success.
 Training used about 400 CPU workers and one GPU, and the version of the policy that performed best on 500 further scenes
 (Train-500) was selected after 42.7 million steps (3.9\,h). The 500 scenes were drawn from the same generator as the training
 scenes but were not used for training. Table~\ref{tab:rl} lists the remaining parameters. During use, a motion is computed in about a millisecond. However, there is no constraint that prevents a motion from leading to a collision.
@@ -717,7 +718,7 @@ are most important. Where a collision would be dangerous, for example, a control
 
 Our results also show that the relative success of these controllers depends on their computation time. With little delay, the trajectory
 optimizer was the most successful in the held-out scenes, and with the longest delays, the policy was. This is consistent with when their computation takes place. With enough time, trajectory optimization can provide a path around an obstacle, but the path is of no use once the object has passed. For the policy, most of the computation took place during training, so that delay has little effect. Its success nevertheless depends on the scenes used for training, as it solved 113 of the 114 designed scenes that resembled its training and 62 of the 80
-held-out scenes. Similarly, the importance of PPO suggests that imitating a planner was not enough to avoid collisions, and that further training through reinforcement learning was needed. These findings suggest that a comparison in which the simulation pauses during computation may overstate the success of planners in a moving environment.
+held-out scenes. Similarly, the importance of PPO suggests that imitating a planner was not enough to avoid collisions, and that further training through reinforcement learning was needed.
 
 The safety filter illustrates how these approaches might be combined, as it applies the collision avoidance of a reactive
 controller to a learned policy. It prevented most collisions, but timeouts became more common, and the filtered policy was less successful when delayed. One explanation is that the filter was not present during training. We did not test this.
@@ -757,8 +758,8 @@ scope.
 \section*{AI Use}
 
 Implementations of the experiments used AI after the initial experiments were
-designed and the scenes were implemented. Claude and ChatGPT were used to help structure this report
-before being revised by the authors. The authors chose the problem, the controllers and the aims of the study, and take
+designed and the scenes were implemented. Claude and ChatGPT were used to improve the writing of this report after
+it was structured and before it was revised by the authors. The authors chose the problem, the controllers and the aims of the study, and take
 responsibility for all of its content.
 
 \bibliographystyle{IEEEtran}
