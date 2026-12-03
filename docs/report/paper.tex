@@ -318,7 +318,7 @@ the elbow is moved whilst the gripper is kept still, as obstacles reach the elbo
 
 \textbf{Motion that the arm can follow.} As the path avoids obstacles by its timing, it cannot safely be retimed
 afterwards, for instance by TOPP-RA~\cite{pham2018toppra}. Acceleration must therefore be limited during the search. The arm follows
-a $C^1$ cubic Hermite curve through the knots, each of which must satisfy $|v_{\text{out}}-v_{\text{in}}|_j \le
+a $C^1$ cubic Hermite curve that passes through each knot, satisfying $|v_{\text{out}}-v_{\text{in}}|_j \le
 a_{\max,j}\min(h_{\text{in}},h_{\text{out}})/6$, where $a_{\max}$ is a fraction of the acceleration limits selected for a
 KUKA iiwa in~\cite{kiemel2024jerk}. Before use, each plan is checked against the joint limits, 95\% of the velocity limits,
 the acceleration limits, 90\% of the torque limits and collisions. Collision checks keep the arm 3\,cm from obstacles and
@@ -346,7 +346,7 @@ The control points $P$ and duration $T$ of the first problem are found using Dra
 \end{aligned}
 \label{eq:kto}
 \end{equation}
-where $d_O$ is the smallest distance to the obstacles and $d_{\text{env}}$ that to the rest of the environment. 
+where $d_O$ is the smallest distance to the obstacles and $d_{\text{env}}$ that to the rest of the environment.
 
 \textbf{Initial paths.} As the result depends on the initial path, several are used. Inverse kinematics that accounts for collisions first finds grasp
 configurations at candidate grasp times, beginning with the time at which the object is closest to the robot and the
@@ -532,7 +532,7 @@ as no grasp takes place when no safe path is found. The trajectory optimizer tim
 finished too late. In 7, the dodge took 1.4--20\,s to compute, and in 2 the arm was hit as a
 late first plan arrived (Fig.~\ref{fig:ppo}). In contrast, 17 of the 21 failures of the policy were collisions. The policy was the most successful controller in
 the designed scenes (113 of 114), which resemble those it was trained on, but succeeded in only 62 of the 80 held-out
-scenes. 
+scenes.
 
 The controllers also differed in how they moved (Table~\ref{tab:quality}). The policy and (C) grasped the object soonest, at a
 median of 1.24 and 1.60\,s after it entered reach, but passed closer to obstacles (3.3 and 4.1\,cm) than (A) and (B) (5.3 and 5.5\,cm). The
