@@ -22,10 +22,10 @@ if __name__ == "__main__":
         for a, b in ("CD", "BA", "DA", "DB", "SD", "CB"): print(f"k={k:g} {a}-{b}", *ci(X[a, k], X[b, k]))
     for c in DIR: print(c, [round(X[c, k].sum().mean(), 1) for k in KS])
     fig, ax = plt.subplots(figsize=(3.45, 2.3))
-    for c, n, col, mk in (("A", "(A) reactive QP", "#d9822b", "s"), ("B", "(B) space-time RRT", "#2f6fb0", "o"), ("C", "(C) trajectory opt.", "#2a7f62", "^"), ("D", "(D) PPO", "#b5362c", "D")):
+    for c, n, col, mk in (("A", "Reactive (A)", "#d9822b", "s"), ("B", "RRT (B)", "#2f6fb0", "o"), ("C", "Optimizer (C)", "#2a7f62", "^"), ("D", "Policy (D)", "#b5362c", "D")):
         m = np.array([X[c, k].sum().mean() for k in KS]) / .8; s = np.array([X[c, k].sum().std() for k in KS]) / .8
         ax.errorbar(range(6), m, s, color=col, marker=mk, ms=3.5, lw=1.4, capsize=2, label=n)
     ax.set_xticks(range(6), ["0", "0.5", "1", "2", "4", "8"]); ax.set_ylim(0, 100); ax.grid(axis="y", color="#e6e6e6"); ax.set_axisbelow(True)
-    ax.set_xlabel(r"thinking-delay scale $k$"); ax.set_ylabel("scenes solved (%)"); ax.legend(frameon=False, fontsize=7, loc="lower left")
+    ax.set_xlabel(r"Delay scale $k$"); ax.set_ylabel("Success (%)"); ax.legend(frameon=False, fontsize=7, loc="lower left")
     for s in ("top", "right"): ax.spines[s].set_visible(False)
     fig.tight_layout(pad=.4); fig.savefig(R / "docs/figures/delay.pdf"); fig.savefig("/tmp/delay.png", dpi=200)

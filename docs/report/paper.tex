@@ -66,10 +66,9 @@ moving objects whilst avoiding moving obstacles.
   \includegraphics[width=0.245\textwidth]{frames/mix_0074_1.jpg}\hfill
   \includegraphics[width=0.245\textwidth]{frames/mix_0074_2.jpg}\hfill
   \includegraphics[width=0.245\textwidth]{frames/mix_0074_3.jpg}
-  \caption{The task. A cracker box rides a moving carrier past the iiwa while four obstacles on wheeled
-  rigs cross the workspace (left, $t=0$). The other panels show the reactive controller (A), the
-  space-time planner (B) and the trajectory optimizer (C) each grasping the box in held-out scene
-  \texttt{mix\_0074}, 1.0 to 1.7\,s after it comes into reach (\vid{mix_0074}).}
+  \caption{Grasping a moving object among moving obstacles. A cracker box moves past the robot on a conveyor whilst four
+  obstacles cross the workspace. From left to right, the start of the scene, and the grasps of the reactive controller (A), the
+  space-time RRT (B) and the trajectory optimizer (C), 1.0--1.7\,s after the box enters reach (\vid{mix_0074}).}
   \label{fig:teaser}
 \end{figure*}
 
@@ -247,7 +246,7 @@ acceleration and torque limits of the arm, and (G4) compute quickly enough to do
 in Sec.~\ref{sec:goals}.
 
 % ---------------------------------------------------------------------------------------------------
-\section{Four Controllers on One Harness}
+\section{Controllers}
 \label{sec:approach}
 
 To compare the controllers fairly, we implemented all four on one shared system (Fig.~\ref{fig:architecture}). Each
@@ -263,12 +262,12 @@ parameter values in App.~\ref{app:methods}.
       font=\footnotesize,
       box/.style={draw, rounded corners=2pt, align=center, text width=3.1cm, minimum height=10mm, inner sep=2pt, fill=gray!8},
       arr/.style={-{Stealth[length=2mm]}, thick}]
-    \node[box] (gen) at (0,0) {Scene generator\\{\scriptsize seeded set or preset grid}};
-    \node[box] (wm) at (-1.95,-1.7) {World model\\{\scriptsize predicted poses at any $t$}};
-    \node[box] (sim) at (1.95,-1.7) {Drake simulation\\{\scriptsize iiwa + WSG, cart, obstacles}};
-    \node[box, fill=blue!8] (ctrl) at (0,-3.4) {Controller (A)--(D)\\{\scriptsize QP, ST-RRT, TrajOpt, policy}};
-    \node[box] (mon) at (1.95,-5.15) {Episode monitor\\{\scriptsize success, collision, drop, timeout}};
-    \node[box] (lat) at (-1.95,-5.15) {Latency model\\{\scriptsize applied $k\,w$\,s after it is computed}};
+    \node[box] (gen) at (0,0) {Scene\\{\scriptsize generated or designed}};
+    \node[box] (wm) at (-1.95,-1.7) {World model\\{\scriptsize poses and velocities at time $t$}};
+    \node[box] (sim) at (1.95,-1.7) {Simulation\\{\scriptsize arm, conveyor, obstacles}};
+    \node[box, fill=blue!8] (ctrl) at (0,-3.4) {Controller\\{\scriptsize (A), (B), (C) or (D)}};
+    \node[box] (mon) at (1.95,-5.15) {Outcome\\{\scriptsize success, collision, drop, timeout}};
+    \node[box] (lat) at (-1.95,-5.15) {Thinking delay\\{\scriptsize command applied after $k\,w$\,s}};
     \draw[arr] ([xshift=-10mm]gen.south) -- ([xshift=-10mm]gen.south |- wm.north);
     \draw[arr] ([xshift=10mm]gen.south) -- ([xshift=10mm]gen.south |- sim.north);
     \draw[arr] ([xshift=-10mm]ctrl.north |- wm.south) -- ([xshift=-10mm]ctrl.north);
@@ -278,13 +277,13 @@ parameter values in App.~\ref{app:methods}.
     \coordinate (mid) at ($(ctrl.south)!0.5!(lat.north)$);
     \draw[arr] ([xshift=13mm]lat.north) -- ([xshift=13mm]lat.north |- mid) -- ([xshift=3mm]sim.south |- mid) -- ([xshift=3mm]sim.south);
   \end{tikzpicture}
-  \caption{Shared evaluation system. Every controller reads the robot's state and the world model's
-  predictions; its command reaches the simulated arm only after $k$ times the wall time it took to
-  compute, and a monitor scores each episode to the end of the scene.}
+  \caption{System used to evaluate each controller. The controller receives the state of the robot and the predictions of the
+  world model. Its commands reach the simulated arm after a thinking delay of $k$ times the measured computation time $w$, and each episode is
+  scored once it ends.}
   \label{fig:architecture}
 \end{figure}
 
-\subsection{(A) Reactive QP with velocity dampers}
+\subsection{Reactive QP with velocity dampers (A)}
 
 The reactive controller selects only the next motion of the arm. Every 10\,ms, it solves one quadratic program for the joint
 velocities $\dot q$ that move the gripper as closely as possible to a target velocity $V$. This target combines a pull towards the pose required by
@@ -308,7 +307,7 @@ next 0.2\,s. The program is solved with OSQP~\cite{stellato2020osqp} in about 2\
 quickly. However, with no plan beyond 0.2\,s, it can become stuck behind an obstacle, and with no limit on acceleration, its
 motion changes abruptly between phases.
 
-\subsection{(B) Space-time RRT-Connect}
+\subsection{Space-time RRT-Connect (B)}
 
 In contrast, the space-time RRT searches for a complete path before the arm follows it. It searches over pairs of
 configuration and time $(q,t)$, in which a moving obstacle becomes a fixed region to avoid (Fig.~\ref{fig:spacetime}). The
@@ -331,11 +330,9 @@ From there, a fixed \emph{grasp tail} moves the gripper with the object, descend
     \draw[very thick, black] (0.6,2.2) -- (1.7,1.5) -- (2.9,0.9) -- (5.0,0.6) -- (7.2,1.1) -- (8.3,1.9) -- (9.4,2.6);
     \fill (0.6,2.2) circle (2.2pt) node[left]{$(q_s,t_s)$};
   \end{tikzpicture}
-  \caption{Planning in space-time (schematic, one joint). A moving obstacle occupies a slanted region of
-  $(q,t)$. The start tree (green) grows forward in time from the arm's future state; the goal tree
-  (blue) grows backward from several timed pre-grasp goals. Edges may not exceed the joint velocity
-  limits (dashed cone) and must move forward in time. The black path passes under the obstacle after it
-  has gone.}
+  \caption{Schematic of the search of the space-time RRT, shown for one joint. A moving obstacle occupies a fixed region
+  (red) of joint position $q$ and time $t$. One tree grows forwards in time from the start (green) and another backwards from several goals
+  (blue). Dashed lines show the joint velocity limit, and the black line shows the resulting path.}
   \label{fig:spacetime}
 \end{figure}
 
@@ -368,7 +365,7 @@ or folding the arm) and then a random search for an escape. After grasping, the 
 remain, or retreat with the object. The planner therefore does not attempt a grasp when it finds no safe path, and it depends on
 predictions of the scene several seconds ahead.
 
-\subsection{(C) Space-time trajectory optimization seeded by IK}
+\subsection{Space-time trajectory optimization seeded by IK (C)}
 
 The trajectory optimizer also computes a complete path, but does so by improving an initial path instead of
 searching for one. The path is a clamped cubic B-spline $q(s)=\sum_j b_j(s)P_j$, which the arm follows at time $t=t_0+sT$.
@@ -401,7 +398,7 @@ try until 1.2\,s before the object leaves reach. If an obstacle would hit the ar
 a \emph{dodge}, moves it away. Nevertheless, there is no limit on how long an optimization may take, so that a plan or a dodge may
 arrive too late to be used. In addition, once the arm starts to follow a plan, it does not change it.
 
-\subsection{(D) Learned policy (BC $\to$ DAgger $\to$ PPO)}
+\subsection{Learned policy trained with BC, DAgger and PPO (D)}
 
 The learned policy performs most of its computation before it is used. It is a neural network with three hidden layers of 512 ReLU units
 that selects the next motion of the arm every 0.1\,s. Its 84 inputs describe the arm (joint positions, commanded
@@ -413,7 +410,7 @@ at limited acceleration, and the width of the gripper.
 \textbf{Training.} The policy was trained in three stages on newly generated scenes, of which 60\% resembled the
 held-out scenes and 40\% contained blocking obstacles. None of the 214 test scenes were used.
 \begin{enumerate}
-  \item \emph{Behavior cloning.} The policy learned to imitate 34{,}981 successful episodes of the trajectory optimizer (C),
+  \item \emph{Behavior cloning (BC).} The policy learned to imitate 34{,}981 successful episodes of the trajectory optimizer (C),
     comprising 4.4 million pairs of states and actions, with a small amount of noise added to the states.
   \item \emph{DAgger.} As an imitating policy can reach states that the expert did not, we used a variant of
     DAgger~\cite{ross2011dagger}. The policy controlled the arm until a random time before it failed. With the simulation paused, (C) then
@@ -499,65 +496,71 @@ safety filter can prevent its collisions (Sec.~\ref{sec:shield}).
 
 \begin{table}[t]
   \centering
-  \caption{Successes per scene set (measured latency, scored to the end of each scene). The best values are bold.}
+  \caption{Number of scenes in which each controller succeeded, and the outcomes of the scenes in which it failed, with
+  measured thinking delay ($k=1$). The best value in each column is shown in bold.}
   \label{tab:success}
-  \setlength{\tabcolsep}{3pt}\small
-  \begin{tabular}{@{}lccccc@{}}
+  \setlength{\tabcolsep}{2.6pt}\scriptsize
+  \begin{tabular}{@{}lccccccc@{}}
     \toprule
-    & dev & grids & held-out & all & coll./t.o./drop \\
-    & (20) & (114) & (80) & (214) & \\
+    & \multicolumn{4}{c}{Successes} & \multicolumn{3}{c}{Failures} \\
+    \cmidrule(lr){2-5}\cmidrule(l){6-8}
+    Controller & Dev. & Designed & Held-out & All & Collision & Timeout & Drop \\
+    & (20) & (114) & (80) & (214) & & & \\
     \midrule
-    Naive$^\dagger$ & -- & -- & 35 & -- & 40 collisions \\
-    (A) reactive QP     & 11 & 69  & 52 & 132 & 6 / 71 / 5 \\
-    (B) ST-RRT  & 15 & 95  & 63 & 173 & \textbf{0} / 41 / \textbf{0} \\
-    (C) traj.\ opt. & 17 & 106 & \textbf{72} & \textbf{195} & 9 / 10 / \textbf{0} \\
+    No avoidance$^\dagger$ & -- & -- & 35 & -- & 40 & -- & -- \\
+    Reactive (A) & 11 & 69 & 52 & 132 & 6 & 71 & 5 \\
+    RRT (B) & 15 & 95 & 63 & 173 & \textbf{0} & 41 & \textbf{0} \\
+    Optimizer (C) & 17 & 106 & \textbf{72} & \textbf{195} & 9 & 10 & \textbf{0} \\
     \midrule
-    (D) BC              & 10 & 104 & 37 & 151 & 58 / 2 / 3 \\
-    (D) BC + DAgger     & 11 & 106 & 38 & 155 & 57 / 2 / \textbf{0} \\
-    (D) PPO             & \textbf{18} & \textbf{113} & 62 & 193 & 17 / \textbf{1} / 3 \\
-    (D+A) PPO + filter  & 17 & 112 & 64 & 193 & 2 / 14 / 5 \\
+    Policy (D) & & & & & & & \\
+    \quad cloning & 10 & 104 & 37 & 151 & 58 & 2 & 3 \\
+    \quad + DAgger & 11 & 106 & 38 & 155 & 57 & 2 & \textbf{0} \\
+    \quad + PPO & \textbf{18} & \textbf{113} & 62 & 193 & 17 & \textbf{1} & 3 \\
+    \quad + filter & 17 & 112 & 64 & 193 & 2 & 14 & 5 \\
     \bottomrule
   \end{tabular}\\[2pt]
-  {\footnotesize $^\dagger$No obstacle avoidance; held-out set only, counted at the first success, before end-of-scene scoring.}
+  {\footnotesize $^\dagger$Controller with no obstacle avoidance, run on the held-out scenes only (40 collisions) and scored as successful once the object
+  had been held for 0.5\,s.}
 \end{table}
 
 \begin{table}[t]
   \centering
-  \caption{Quality of the motion over all 214 scenes (medians over episodes).}
+  \caption{Motion and computation time of each controller. Values are medians over the 214 scenes, and the best value in each
+  row is shown in bold.}
   \label{tab:quality}
   \setlength{\tabcolsep}{3.5pt}
   \begin{tabular}{@{}lcccc@{}}
     \toprule
-    & (A) & (B) & (C) & (D) PPO \\
+    & Reactive & RRT & Optimizer & Policy \\
+    & (A) & (B) & (C) & (D) \\
     \midrule
-    Time to grasp after object in reach (s)  & 2.21 & 2.66 & 1.60 & \textbf{1.24} \\
-    Min.\ obstacle clearance (cm)            & 5.3  & \textbf{5.5} & 4.1 & 3.3 \\
-    Peak torque (fraction of limit)          & 2.20 & \textbf{0.34} & 0.44 & 0.47 \\
-    Peak joint speed (fraction of limit)     & 0.60 & \textbf{0.44} & 0.59 & 0.49 \\
-    Compute per plan / decision (ms)         & 2.2  & 862  & 1492 & \textbf{1.24} \\
+    Time from reach to grasp (s)  & 2.21 & 2.66 & 1.60 & \textbf{1.24} \\
+    Smallest clearance (cm)            & 5.3  & \textbf{5.5} & 4.1 & 3.3 \\
+    Peak torque / limit          & 2.20 & \textbf{0.34} & 0.44 & 0.47 \\
+    Peak joint speed / limit     & 0.60 & \textbf{0.44} & 0.59 & 0.49 \\
+    Computation time (ms)$^\ast$         & 2.2  & 862  & 1492 & \textbf{1.24} \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}\\[2pt]
+  {\footnotesize $^\ast$Per plan for (B) and (C), and per decision for (A) and (D).}
 \end{table}
 
 \begin{figure}[t]
   \centering
   \begin{tikzpicture}
     \begin{axis}[
-        xbar stacked, width=0.78\columnwidth, height=5.2cm, bar width=7pt,
-        xmin=0, xmax=214, xlabel={scenes (of 214)},
-        ytick={1,...,6}, yticklabels={(D) PPO,(D) BC+DAgger,(D) BC,(C),(B),(A)},
+        xbar stacked, width=0.76\columnwidth, height=5.2cm, bar width=7pt,
+        xmin=0, xmax=214, xlabel={Number of scenes},
+        ytick={1,...,6}, yticklabels={Policy + PPO,Policy + DAgger,Policy (cloning),Optimizer (C),RRT (B),Reactive (A)},
         legend style={at={(0.5,1.02)}, anchor=south, legend columns=4, font=\footnotesize, draw=none},
         tick label style={font=\footnotesize}, label style={font=\footnotesize}, enlarge y limits=0.12]
       \addplot[fill=green!55!black, draw=none] coordinates {(132,6) (173,5) (195,4) (151,3) (155,2) (193,1)};
       \addplot[fill=red!70, draw=none] coordinates {(6,6) (0,5) (9,4) (58,3) (57,2) (17,1)};
       \addplot[fill=gray!55, draw=none] coordinates {(71,6) (41,5) (10,4) (2,3) (2,2) (1,1)};
       \addplot[fill=orange!80, draw=none] coordinates {(5,6) (0,5) (0,4) (3,3) (0,2) (3,1)};
-      \legend{success, collision, timeout, dropped}
+      \legend{Success, Collision, Timeout, Dropped}
     \end{axis}
   \end{tikzpicture}
-  \caption{Outcomes on all 214 scenes. The methods differ in how they fail as well as in how often. (A)
-  and (B) time out when they cannot get past an obstacle, while the learned policy almost never times
-  out and collides instead.}
+  \caption{Outcome of every controller in the 214 scenes. The policy (D) is shown after each of its three stages of training.}
   \label{fig:outcomes}
 \end{figure}
 
@@ -585,25 +588,26 @@ to compute a plan, compared with 2.2 and 1.2\,ms per decision for (A) and the po
 \begin{figure}[!t]
   \centering
   \includegraphics[width=\columnwidth]{delay.pdf}
-  \caption{Scenes solved, of the 80 held-out scenes, against the delay scale $k$ (mean and s.d.\ over ten repeats;
-  $k=0$ is no delay and $k=1$ is the cluster in real time). From $k=4$, PPO and the reactive controller solve the most.}
+  \caption{Success of each controller as thinking delay increases. Points show the mean of ten repeats on the 80 held-out scenes, and
+  error bars show the standard deviation. Computation takes no time at $k=0$ and its measured time on the cluster at $k=1$.}
   \label{fig:compute}
 \end{figure}
 
 \begin{table}[!t]
   \centering
-  \caption{Mean successes of 80 held-out scenes over ten repeats, against the delay scale $k$. The best value in each column is bold.}
+  \caption{Number of the 80 held-out scenes in which each controller succeeded at each delay scale $k$. Values are means of
+  ten repeats, and the best value in each column is shown in bold.}
   \label{tab:sweep}
   \setlength{\tabcolsep}{5pt}\footnotesize
   \begin{tabular}{@{}l cccccc@{}}
     \toprule
-    $k$ & 0 & 0.5 & 1 & 2 & 4 & 8 \\
+    Delay scale $k$ & 0 & 0.5 & 1 & 2 & 4 & 8 \\
     \midrule
-    (A) reactive QP & 51.0 & 52.0 & 52.0 & 52.2 & 53.9 & 52.2 \\
-    (B) ST-RRT & 63.9 & 61.2 & 56.7 & 44.9 & 28.9 & 8.4 \\
-    (C) traj.\ opt. & \textbf{71.6} & \textbf{71.3} & \textbf{66.1} & 59.3 & 20.7 & 2.7 \\
-    (D) PPO & 65.0 & 62.0 & 62.0 & 62.0 & \textbf{61.9} & \textbf{60.9} \\
-    (D+A) PPO + filter & 67.0 & 65.0 & 65.0 & \textbf{64.4} & 61.1 & 50.2 \\
+    Reactive (A) & 51.0 & 52.0 & 52.0 & 52.2 & 53.9 & 52.2 \\
+    RRT (B) & 63.9 & 61.2 & 56.7 & 44.9 & 28.9 & 8.4 \\
+    Optimizer (C) & \textbf{71.6} & \textbf{71.3} & \textbf{66.1} & 59.3 & 20.7 & 2.7 \\
+    Policy (D) & 65.0 & 62.0 & 62.0 & 62.0 & \textbf{61.9} & \textbf{60.9} \\
+    Policy + filter (D+A) & 67.0 & 65.0 & 65.0 & \textbf{64.4} & 61.1 & 50.2 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -633,23 +637,24 @@ its computation time.
 
 \begin{table}[t]
   \centering
-  \caption{Certification of the 17 held-out scenes (B) does not grasp, and how many of them (C) and (D) PPO grasp.}
+  \caption{Reasons that the space-time RRT (B) did not solve 17 of the held-out scenes, and the number of these scenes that the
+  trajectory optimizer (C) and the policy (D) solved.}
   \label{tab:cert}
   \setlength{\tabcolsep}{4pt}
   \begin{tabular}{@{}lccc@{}}
     \toprule
-    Verdict for (B) & scenes & \multicolumn{2}{c}{grasps} \\
+    Reason & Scenes & \multicolumn{2}{c}{Solved by} \\
     \cmidrule(l){3-4}
     & & (C) & (D) \\
     \midrule
-    No goal in (B)'s grasp model                        & 7 & 1 & 0 \\
-    Goals exist, no plan even for the oracle$^\ast$      & 6 & 4 & 3 \\
-    Oracle succeeds at (B)'s limits (missed online)     & 4 & 4 & 2 \\
+    No grasp available to (B)                     & 7 & 1 & 0 \\
+    Grasp available, but no path found by the oracle$^\ast$      & 6 & 4 & 3 \\
+    Solved by the oracle (insufficient computation)     & 4 & 4 & 2 \\
     \midrule
     Total                                               & 17 & 9 & 5 \\
     \bottomrule
   \end{tabular}\\[2pt]
-  {\footnotesize $^\ast$Two become possible at $1.33\times$ (B)'s acceleration limits.}
+  {\footnotesize $^\ast$The oracle solved two of these when its acceleration limits were raised by a third.}
 \end{table}
 
 \subsection{Contribution of each stage of training}
@@ -664,7 +669,7 @@ therefore accompanied 40 fewer collisions, which suggests that PPO helped the po
   \centering
   \setlength{\tabcolsep}{1pt}
   \begin{tabular}{@{}cccc@{}}
-    scene, $t=0$ & (A) reactive & (B) space-time RRT & (C) trajectory opt. \\
+    Start of scene & Reactive (A) & Space-time RRT (B) & Trajectory optimizer (C) \\
     \includegraphics[width=0.24\textwidth]{frames/mix_0036_0.jpg} &
     \includegraphics[width=0.24\textwidth]{frames/mix_0036_1.jpg} &
     \includegraphics[width=0.24\textwidth]{frames/mix_0036_2.jpg} &
@@ -678,13 +683,10 @@ therefore accompanied 40 fewer collisions, which suggests that PPO helped the po
     \includegraphics[width=0.24\textwidth]{frames/mix_0079_2.jpg} &
     \includegraphics[width=0.24\textwidth]{frames/mix_0079_3.jpg} \\
   \end{tabular}
-  \caption{Held-out examples. \emph{Top} (\texttt{mix\_0036}, \vid{mix_0036}) All three grasp the mustard
-  bottle, but it slips out of (A)'s gripper right after the lift. \emph{Middle} (\texttt{mix\_0043},
-  \vid{mix_0043}) Two boxes and a sphere pass the arm; (A) grasps late and flings the bottle away while
-  swerving around the sphere, (B) never leaves its escape pose, and only (C) holds the object.
-  \emph{Bottom} (\texttt{mix\_0079}, \vid{mix_0079}) Three boxes and a sphere crowd the arm; (A) cannot
-  get past them, (B) escapes and times out, and (C)'s plan arrives too late, so a box hits the parked arm.
-  This scene is one of the six that even (B)'s oracle cannot solve.}
+  \caption{Three held-out scenes in which the controllers differ. Top (\vid{mix_0036}), all three grasp the bottle, but it slips
+  from the gripper of (A) after it is lifted. Middle (\vid{mix_0043}), (A) grasps the bottle and then throws it whilst
+  avoiding a sphere, (B) does not attempt a grasp, and (C) holds the bottle. Bottom (\vid{mix_0079}), (A) cannot pass the obstacles, (B)
+  avoids them but runs out of time, and an obstacle hits (C) before its plan is ready.}
   \label{fig:examples}
 \end{figure*}
 
@@ -693,9 +695,9 @@ therefore accompanied 40 fewer collisions, which suggests that PPO helped the po
   \includegraphics[width=0.325\columnwidth]{frames/pillar_and_blocker_v0.15_o0.40_p0.05_off0.12_0.jpg}\hfill
   \includegraphics[width=0.325\columnwidth]{frames/pillar_and_blocker_v0.15_o0.40_p0.05_off0.12_1.jpg}\hfill
   \includegraphics[width=0.325\columnwidth]{frames/pillar_and_blocker_v0.15_o0.40_p0.05_off0.12_2.jpg}
-  \caption{A pillar sweeps through the start pose (left, $t=0$). The policy (D, middle) pulls the arm
-  back and grasps at 5.7\,s; (C, right) is still computing its dodge when the pillar hits it at 2.2\,s
-  (frames at 2.3\,s; \vid{pillar_and_blocker_v0.15_o0.40_p0.05_off0.12}).}
+  \caption{Effect of a late plan. From left to right, a pillar approaches the arm at the start of the scene, the policy (D) moves the arm
+  away at 2.3\,s and later grasps the object at 5.7\,s, and the pillar hits the arm whilst the trajectory optimizer (C) is still computing
+  (\vid{pillar_and_blocker_v0.15_o0.40_p0.05_off0.12}).}
   \label{fig:ppo}
 \end{figure}
 
@@ -785,156 +787,17 @@ question.
 \section*{Acknowledgments}
 
 We thank the 6.4212 course staff, in particular Guillermo Mendoza Contreras, for feedback on the project
-scope. \textbf{AI use.} Implementations of the experiments used AI after the initial experiments were
+scope.
+
+\section*{AI Use}
+
+Implementations of the experiments used AI after the initial experiments were
 designed and the scenes were implemented. Claude and ChatGPT were used to help structure this report
-before being revised by the authors.
+before being revised by the authors. The authors chose the problem, the controllers and the aims of the study, and take
+responsibility for all of its content.
 
-\begin{thebibliography}{99}
-
-\bibitem{ifr2025}
-International Federation of Robotics, ``Executive summary World Robotics 2025 Industrial Robots,'' 2025. [Online].
-Available: \url{https://ifr.org/img/worldrobotics/Executive_Summary_WR_2025_Industrial_Robots.pdf}
-
-\bibitem{villani2018survey}
-V.~Villani, F.~Pini, F.~Leali, and C.~Secchi, ``Survey on human--robot collaboration in industrial settings:
-Safety, intuitive interfaces and applications,'' \emph{Mechatronics}, vol.~55, pp.~248--266, 2018.
-
-\bibitem{foster2012bar}
-M.~E. Foster, A.~Gaschler, M.~Giuliani, A.~Isard, M.~Pateraki, and R.~P.~A. Petrick, ``Two people walk into a
-bar: Dynamic multi-party social interaction with a robot agent,'' in \emph{Proc. ACM Int. Conf. Multimodal
-Interact. (ICMI)}, 2012, pp.~3--10.
-
-\bibitem{wu2023tidybot}
-J.~Wu, R.~Antonova, A.~Kan, M.~Lepert, A.~Zeng, S.~Song, J.~Bohg, S.~Rusinkiewicz, and T.~Funkhouser,
-``TidyBot: Personalized robot assistance with large language models,'' \emph{Auton. Robots}, vol.~47, no.~8,
-pp.~1087--1102, 2023.
-
-\bibitem{allen1993tracking}
-P.~K. Allen, A.~Timcenko, B.~Yoshimi, and P.~Michelman, ``Automated tracking and grasping of a moving
-object with a robotic hand-eye system,'' \emph{IEEE Trans. Robot. Autom.}, vol.~9, no.~2, pp.~152--165,
-1993.
-
-\bibitem{marturi2019dynamic}
-N.~Marturi, M.~Kopicki, A.~Rastegarpanah, V.~Rajasekaran, M.~Adjigble, R.~Stolkin, A.~Leonardis, and
-Y.~Bekiroglu, ``Dynamic grasp and trajectory planning for moving objects,'' \emph{Auton. Robots},
-vol.~43, no.~5, pp.~1241--1256, 2019.
-
-\bibitem{akinola2021dynamic}
-I.~Akinola, J.~Xu, S.~Song, and P.~K. Allen, ``Dynamic grasping with reachability and motion
-awareness,'' in \emph{Proc. IEEE/RSJ Int. Conf. Intell. Robots Syst. (IROS)}, 2021, pp.~9422--9429.
-
-\bibitem{fiorini1998velocity}
-P.~Fiorini and Z.~Shiller, ``Motion planning in dynamic environments using velocity obstacles,''
-\emph{Int. J. Robot. Res.}, vol.~17, no.~7, pp.~760--772, 1998.
-
-\bibitem{kuffner2000rrtconnect}
-J.~J. Kuffner and S.~M. LaValle, ``RRT-Connect: An efficient approach to single-query path planning,'' in
-\emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2000.
-
-\bibitem{grothe2022strrt}
-F.~Grothe, V.~N. Hartmann, A.~Orthey, and M.~Toussaint, ``ST-RRT*: Asymptotically-optimal bidirectional
-motion planning through space-time,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2022, pp.~3314--3320.
-
-\bibitem{khatib1986realtime}
-O.~Khatib, ``Real-time obstacle avoidance for manipulators and mobile robots,'' \emph{Int. J. Robot.
-Res.}, vol.~5, no.~1, pp.~90--98, 1986.
-
-\bibitem{faverjon1987local}
-B.~Faverjon and P.~Tournassoud, ``A local based approach for path planning of manipulators with a high
-number of degrees of freedom,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 1987.
-
-\bibitem{haviland2021neo}
-J.~Haviland and P.~Corke, ``NEO: A novel expeditious optimisation algorithm for reactive motion control
-of manipulators,'' \emph{IEEE Robot. Autom. Lett.}, vol.~6, no.~2, pp.~1043--1050, 2021.
-
-\bibitem{ratliff2009chomp}
-N.~Ratliff, M.~Zucker, J.~A. Bagnell, and S.~Srinivasa, ``CHOMP: Gradient optimization techniques for
-efficient motion planning,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2009.
-
-\bibitem{schulman2014trajopt}
-J.~Schulman, Y.~Duan, J.~Ho, A.~Lee, I.~Awwal, H.~Bradlow, J.~Pan, S.~Patil, K.~Goldberg, and
-P.~Abbeel, ``Motion planning with sequential convex optimization and convex collision checking,''
-\emph{Int. J. Robot. Res.}, vol.~33, no.~9, pp.~1251--1270, 2014.
-
-\bibitem{tedrake2019drake}
-R.~Tedrake and the Drake Development Team, ``Drake: Model-based design and verification for robotics,''
-2019. [Online]. Available: https://drake.mit.edu
-
-\bibitem{tedrake2024manipulation}
-R.~Tedrake, \emph{Robotic Manipulation: Perception, Planning, and Control}, course notes for MIT 6.421, 2026.
-[Online]. Available: http://manipulation.mit.edu
-
-\bibitem{gill2005snopt}
-P.~E. Gill, W.~Murray, and M.~A. Saunders, ``SNOPT: An SQP algorithm for large-scale constrained
-optimization,'' \emph{SIAM Rev.}, vol.~47, no.~1, pp.~99--131, 2005.
-
-\bibitem{stellato2020osqp}
-B.~Stellato, G.~Banjac, P.~Goulart, A.~Bemporad, and S.~Boyd, ``OSQP: An operator splitting solver for
-quadratic programs,'' \emph{Math. Program. Comput.}, vol.~12, no.~4, pp.~637--672, 2020.
-
-\bibitem{pham2018toppra}
-H.~Pham and Q.-C. Pham, ``A new approach to time-optimal path parameterization based on reachability
-analysis,'' \emph{IEEE Trans. Robot.}, vol.~34, no.~3, pp.~645--659, 2018.
-
-\bibitem{kiemel2024jerk}
-J.~C. Kiemel and T.~Kr\"oger, ``Jerk-limited traversal of one-dimensional paths and its application to
-multi-dimensional path tracking,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2024,
-arXiv:2407.13423.
-
-\bibitem{fishman2022mpinets}
-A.~Fishman, A.~Murali, C.~Eppner, B.~Peele, B.~Boots, and D.~Fox, ``Motion policy networks,'' in
-\emph{Proc. Conf. Robot Learn. (CoRL)}, 2022.
-
-\bibitem{ross2011dagger}
-S.~Ross, G.~J. Gordon, and J.~A. Bagnell, ``A reduction of imitation learning and structured prediction
-to no-regret online learning,'' in \emph{Proc. Int. Conf. Artif. Intell. Statist. (AISTATS)}, 2011.
-
-\bibitem{schulman2017ppo}
-J.~Schulman, F.~Wolski, P.~Dhariwal, A.~Radford, and O.~Klimov, ``Proximal policy optimization
-algorithms,'' arXiv:1707.06347, 2017.
-
-\bibitem{schulman2016gae}
-J.~Schulman, P.~Moritz, S.~Levine, M.~Jordan, and P.~Abbeel, ``High-dimensional continuous control using
-generalized advantage estimation,'' in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2016.
-
-\bibitem{hilton2022batch}
-J.~Hilton, K.~Cobbe, and J.~Schulman, ``Batch size-invariance for policy optimization,'' in \emph{Adv.
-Neural Inf. Process. Syst. (NeurIPS)}, 2022.
-
-\bibitem{ng1999shaping}
-A.~Y. Ng, D.~Harada, and S.~Russell, ``Policy invariance under reward transformations: Theory and
-application to reward shaping,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 1999.
-
-\bibitem{calli2015ycb}
-B.~Calli, A.~Walsman, A.~Singh, S.~Srinivasa, P.~Abbeel, and A.~M. Dollar, ``Benchmarking in
-manipulation research: Using the Yale-CMU-Berkeley object and model set,'' \emph{IEEE Robot. Autom.
-Mag.}, vol.~22, no.~3, pp.~36--52, 2015.
-
-\bibitem{fujimoto2021td3bc}
-S.~Fujimoto and S.~S. Gu, ``A minimalist approach to offline reinforcement learning,'' in \emph{Adv.
-Neural Inf. Process. Syst. (NeurIPS)}, 2021.
-
-\bibitem{fujimoto2018td3}
-S.~Fujimoto, H.~van Hoof, and D.~Meger, ``Addressing function approximation error in actor-critic methods,'' in
-\emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2018, pp.~1587--1596.
-
-\bibitem{ball2023rlpd}
-P.~J. Ball, L.~Smith, I.~Kostrikov, and S.~Levine, ``Efficient online reinforcement learning with offline
-data,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2023.
-
-\bibitem{nair2020awac}
-A.~Nair, A.~Gupta, M.~Dalal, and S.~Levine, ``AWAC: Accelerating online reinforcement learning with
-offline datasets,'' arXiv:2006.09359, 2020.
-
-\bibitem{peng2019awr}
-X.~B. Peng, A.~Kumar, G.~Zhang, and S.~Levine, ``Advantage-weighted regression: Simple and scalable
-off-policy reinforcement learning,'' arXiv:1910.00177, 2019.
-
-\bibitem{ramstedt2019rtrl}
-S.~Ramstedt and C.~Pal, ``Real-time reinforcement learning,'' in \emph{Adv. Neural Inf. Process. Syst.
-(NeurIPS)}, 2019.
-
-\end{thebibliography}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 
 % ---------------------------------------------------------------------------------------------------
 \appendices
@@ -958,7 +821,7 @@ $m(x)=10x^3-15x^4+6x^5$: minimum-jerk profile (0 to 1, zero velocity and acceler
 since a motion's start. Vector inequalities and $|\cdot|$ hold per component.
 
 % ---------------------------------------------------------------------------------------------------
-\subsection{(A) Reactive QP}
+\subsection{Reactive controller (A)}
 \label{app:A}
 
 Every 10\,ms, at the measured $q$ and $X_G$, (A) finds the joint velocities that best track a target twist while no
@@ -1001,7 +864,7 @@ robot--world pair closes faster than its distance allows:
 
 \begin{table}[!t]
   \centering
-  \caption{Phases of (A).}
+  \caption{Target pose, feedforward velocity and gripper state in each phase of the reactive controller (A).}
   \label{tab:phasesA}
   \footnotesize\setlength{\tabcolsep}{2.5pt}
   \begin{tabular}{@{}lllc>{\raggedright\arraybackslash}p{0.3\columnwidth}@{}}
@@ -1019,7 +882,7 @@ robot--world pair closes faster than its distance allows:
 \end{table}
 
 % ---------------------------------------------------------------------------------------------------
-\subsection{(B) Space-time RRT-Connect}
+\subsection{Space-time RRT (B)}
 \label{app:B}
 
 (B) replans periodically (Alg.~\ref{alg:cycle}) with a bidirectional RRT in $(q,t)$ from the arm's future state to
@@ -1117,7 +980,7 @@ found in time).
 
 \algtext*{EndIf}\algtext*{EndFor}\algtext*{EndWhile}\algtext*{EndProcedure}\algtext*{EndFunction}
 \begin{algorithm}[!t]
-  \caption{(B): replanning cycle}
+  \caption{Replanning cycle of the space-time RRT (B)}
   \label{alg:cycle}
   \footnotesize
   \begin{algorithmic}[1]
@@ -1153,7 +1016,7 @@ found in time).
 \end{algorithm}
 
 \begin{algorithm}[!t]
-  \caption{(B): space-time RRT-Connect}
+  \caption{Search of the space-time RRT (B)}
   \label{alg:rrt}
   \footnotesize
   \begin{algorithmic}[1]
@@ -1196,7 +1059,7 @@ found in time).
 
 \begin{table}[!t]
   \centering
-  \caption{Parameters of (B).}
+  \caption{Parameters of the space-time RRT (B).}
   \label{tab:paramsB}
   \footnotesize\setlength{\tabcolsep}{3pt}
   \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.2\columnwidth}>{\raggedright\arraybackslash}p{0.76\columnwidth}@{}}
@@ -1217,7 +1080,7 @@ found in time).
 \end{table}
 
 % ---------------------------------------------------------------------------------------------------
-\subsection{(C) Space-time trajectory optimization}
+\subsection{Trajectory optimizer (C)}
 \label{app:C}
 
 (C) optimizes the approach and the close, lift and hold once, from several initial guesses (seeds) built by IK; until
@@ -1343,7 +1206,7 @@ IK starts, untried grasp times first. A plan that executes is never replaced.
 
 \begin{table}[!t]
   \centering
-  \caption{Parameters of (C).}
+  \caption{Parameters of the trajectory optimizer (C).}
   \label{tab:paramsC}
   \footnotesize\setlength{\tabcolsep}{3pt}
   \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\columnwidth}>{\raggedright\arraybackslash}p{0.72\columnwidth}@{}}
@@ -1362,12 +1225,12 @@ IK starts, untried grasp times first. A plan that executes is never replaced.
 \end{table}
 
 % ---------------------------------------------------------------------------------------------------
-\subsection{(D) Learned policy}
+\subsection{Learned policy (D)}
 \label{app:D}
 
 \begin{table}[!t]
   \centering
-  \caption{Inputs $o$ of (D): 84 values, each with a fixed scaling.}
+  \caption{Inputs of the policy (D), with their scaling. The number of values is given in parentheses.}
   \label{tab:obsD}
   \footnotesize\setlength{\tabcolsep}{3pt}
   \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\columnwidth}>{\raggedright\arraybackslash}p{0.69\columnwidth}@{}}
@@ -1435,7 +1298,7 @@ Table~\ref{tab:rl} gives the schedule, hyperparameters and rewards.
 
 \begin{table}[!t]
   \centering
-  \caption{Training details of the learned policy (D).}
+  \caption{Training parameters and rewards of the policy (D).}
   \label{tab:rl}
   \footnotesize
   \setlength{\tabcolsep}{3pt}
@@ -1485,17 +1348,18 @@ of the object and obstacles as well as the two times.
 
 \begin{table}[!t]
   \centering
-  \caption{Mean successes of 80 held-out scenes against the speed error $\varepsilon$ ($k=1$).}
+  \caption{Number of the 80 held-out scenes in which each controller succeeded at each error $\varepsilon$ in predicted speed,
+  at $k=1$. Values are means of ten repeats, and the best value in each column is shown in bold.}
   \label{tab:forecast}
   \footnotesize\setlength{\tabcolsep}{5pt}
   \begin{tabular}{@{}l cccccc@{}}
     \toprule
-    $\varepsilon$ & 0 & 0.02 & 0.05 & 0.1 & 0.2 & 0.4 \\
+    Error $\varepsilon$ & 0 & 0.02 & 0.05 & 0.1 & 0.2 & 0.4 \\
     \midrule
-    (A) & 52.0 & 51.8 & 52.0 & 51.5 & 48.6 & 36.5 \\
-    (B) & 56.7 & 58.8 & 44.4 & 28.2 & 16.9 & 7.4 \\
-    (C) & \textbf{66.1} & \textbf{65.5} & 50.2 & 28.7 & 15.3 & 7.5 \\
-    (D) PPO & 62.0 & 63.8 & \textbf{64.1} & \textbf{64.0} & \textbf{60.4} & \textbf{50.9} \\
+    Reactive (A) & 52.0 & 51.8 & 52.0 & 51.5 & 48.6 & 36.5 \\
+    RRT (B) & 56.7 & 58.8 & 44.4 & 28.2 & 16.9 & 7.4 \\
+    Optimizer (C) & \textbf{66.1} & \textbf{65.5} & 50.2 & 28.7 & 15.3 & 7.5 \\
+    Policy (D) & 62.0 & 63.8 & \textbf{64.1} & \textbf{64.0} & \textbf{60.4} & \textbf{50.9} \\
     \bottomrule
   \end{tabular}
 \end{table}
