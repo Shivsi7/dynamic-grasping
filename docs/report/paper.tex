@@ -24,6 +24,7 @@
 \newcommand{\sg}{\operatorname{sg}}
 
 \begin{document}
+\raggedbottom
 
 \title{\LARGE Grasping a Moving Object Among Moving Obstacles:\\ A Comparison of Reactive, Planning and Learned Controllers}
 
@@ -352,7 +353,10 @@ remain, or retreat with the object. Therefore, no grasp takes place when no safe
 \subsection{Space-time trajectory optimization seeded by IK (C)}
 
 In trajectory optimization, a complete path is also computed, but by improving an initial path instead of searching for one. The path is a clamped cubic B-spline $q(s)=\sum_j b_j(s)P_j$, which the arm follows at time $t=t_0+sT$.
-Its control points $P$ and duration $T$ are found using Drake's \texttt{KinematicTrajectoryOptimization} by solving
+As the duration $T$ can change, each point
+of the path is checked against where the obstacles will be when the arm reaches it. A second problem, which lasts until the
+end of the episode, closes the gripper whilst moving with the object, lifts it by 10\,cm and keeps clear of the obstacles.
+The control points $P$ and duration $T$ of the first problem are found using Drake's \texttt{KinematicTrajectoryOptimization} by solving
 \begin{equation}
 \begin{aligned}
 \min_{P,\,T}\ & T + 0.1\textstyle\sum_j \lVert P_{j+1}-P_j\rVert^2\\
@@ -365,9 +369,7 @@ Its control points $P$ and duration $T$ are found using Drake's \texttt{Kinemati
 \end{aligned}
 \label{eq:kto}
 \end{equation}
-where $d_O$ is the smallest distance to the obstacles and $d_{\text{env}}$ that to the rest of the environment. As $T$ can change, each point of the path is checked
-against where the obstacles will be when the arm reaches it. A second problem, which lasts until the end of the episode,
-closes the gripper whilst moving with the object, lifts it by 10\,cm and keeps clear of the obstacles.
+where $d_O$ is the smallest distance to the obstacles and $d_{\text{env}}$ that to the rest of the environment. 
 
 \textbf{Initial paths.} As the result depends on the initial path, several are used. Inverse kinematics that accounts for collisions first finds grasp
 configurations at candidate grasp times, beginning with the time at which the object is closest to the robot and the
