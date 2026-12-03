@@ -75,14 +75,10 @@ moving objects whilst avoiding moving obstacles.
 
 \subsection{Progress towards grasping in moving environments}
 
-Robot arms can already grasp moving objects. Allen et al.~\cite{allen1993tracking} tracked and picked up a moving model
-train, Marturi et al.~\cite{marturi2019dynamic} adapted grasps to objects moved arbitrarily by a person, and Akinola et
-al.~\cite{akinola2021dynamic} grasped objects from a conveyor, finding that predicting the object's motion was important
-for success. Yet, where the latter two studies include obstacles, the obstacles remain still. Separately, methods have
-been developed for robot arms to avoid moving obstacles. ST-RRT*~\cite{grothe2022strrt} searches over both configuration
-and time when the paths of the obstacles are known, and NEO~\cite{haviland2021neo} adjusts the motion of the arm at
-each control step to avoid both static and moving obstacles. However, these methods address reaching a goal, and do not
-address grasping an object. Therefore, it is less clear how these approaches compare when the object and the obstacles move at the same time.
+Methods have been developed for each part of this problem. Robot arms have been able to grasp moving objects for several
+decades~\cite{allen1993tracking,marturi2019dynamic,akinola2021dynamic}, and can also avoid moving obstacles whilst reaching a
+goal~\cite{grothe2022strrt,haviland2021neo}. In these studies, however, the two abilities were considered separately. Therefore, it is less
+clear how existing approaches compare when the object and the obstacles move at the same time.
 
 \subsection{The importance of computation time}
 
@@ -94,9 +90,8 @@ the planners took between 191 and 4910\,ms on average to compute a path, whereas
 In a moving environment, an obstacle travelling at 0.5\,m/s would move
 by 10\,cm in the time taken by the fastest of these planners, and the path may no longer be safe when it is ready.
 
-Learning offers a way to reduce this delay. A neural network can be trained in advance to imitate the paths of a planner,
-so that most of the computation is done before the robot is used. Motion Policy Networks~\cite{fishman2022mpinets}, for
-example, learned from the paths of two planners that took 7.37 and 16.46\,s on average to solve a problem, and the resulting network
+This delay can be reduced by learning. A neural network can be trained in advance to imitate the paths of a planner,
+so that most of the computation is done before the robot is used. Motion Policy Networks~\cite{fishman2022mpinets}, for example, were trained on the paths of two planners that took 7.37 and 16.46\,s on average to solve a problem, and the resulting network
 took 0.33\,s. Nevertheless, short computation times alone do not ensure success when obstacles move. The world is treated as static each time that a motion is computed, and when its authors moved a block on a table at three increasing speeds, its success in reaching a goal
 fell from 88.1\% at the slowest speed to 28.3\% at the fastest. This test involved a single moving obstacle and did not
 require the arm to grasp a moving object, and other types of controller were not tested under the same conditions. Therefore, it remains
@@ -157,50 +152,32 @@ one moment may not be safe at the next. Therefore, the motion of the obstacles m
 
 \subsection{Planning around moving obstacles}
 
-One way to reason about moving obstacles is to include time in the search for a path. Velocity
-obstacles~\cite{fiorini1998velocity} established this idea for circular robots in the plane by identifying which velocities
-lead to a collision. For robot arms, which have many joints, sampling-based planners are more common.
-RRT-Connect~\cite{kuffner2000rrtconnect} grows one tree of arm configurations from the start and another from the goal
-until they meet, and ST-RRT*~\cite{grothe2022strrt} extends this to configurations paired with times. Yet, ST-RRT*
-assumes that the whole path can be computed in advance, and does not limit the acceleration of the arm. Our planner (B) is based on ST-RRT*, but the search ends at the first path found, replanning takes place whilst the arm moves, and acceleration is limited so that the path can be followed.
+One way to reason about moving obstacles is to include time in the search for a path. In velocity obstacles~\cite{fiorini1998velocity}, this was done for circular robots in the plane by identifying which velocities lead to a collision. For robot arms, which have many joints, sampling-based planners are more common.
+In RRT-Connect~\cite{kuffner2000rrtconnect}, one tree of arm configurations is grown from the start and another from the goal until they meet, and in ST-RRT*~\cite{grothe2022strrt} this is extended to configurations paired with times. Yet, in ST-RRT* the whole path is assumed to be computed in advance, and the acceleration of the arm is not limited. The formulation of ST-RRT* is used in our planner (B), but the search ends at the first path found, replanning takes place whilst the arm moves, and acceleration is limited so that the path can be followed.
 
-Trajectory optimization instead improves a whole path at once. CHOMP~\cite{ratliff2009chomp} and
-TrajOpt~\cite{schulman2014trajopt} adjust an initial path to be smooth and free of collisions, and the optimizer in
-Drake~\cite{tedrake2019drake,tedrake2024manipulation} represents the path as a B-spline whose duration can also change,
-solved here with SNOPT~\cite{gill2005snopt}. Nevertheless, these methods depend on the initial path and may fail to find a
-solution. Several initial paths are therefore used in our optimizer (C), and each point of a path is checked against the predicted positions of the obstacles at that time.
+In trajectory optimization, a whole path is instead improved at once. In CHOMP~\cite{ratliff2009chomp} and TrajOpt~\cite{schulman2014trajopt}, an initial path is optimized to be smooth and free of collisions, and in Drake~\cite{tedrake2019drake,tedrake2024manipulation} the path is represented as a B-spline whose duration can also change, solved here with SNOPT~\cite{gill2005snopt}. Nevertheless, the result depends on the initial path, and a solution may not be found. Several initial paths are therefore used in our optimizer (C), and each point of a path is checked against the predicted positions of the obstacles at that time.
 
 \subsection{Reacting to moving obstacles}
 
-Reactive controllers avoid the need to compute a whole path. Potential fields~\cite{khatib1986realtime} repel the arm from nearby obstacles, and velocity dampers~\cite{faverjon1987local} limit the speed at which it approaches them.
-NEO~\cite{haviland2021neo} combines velocity dampers with a quadratic program that selects the joint velocities of the arm,
-and runs at about 100\,Hz. However, as only nearby obstacles are included, the arm can become stuck when an
-obstacle blocks the direct way to the goal. The same principle is used in our reactive controller (A), in which the velocity dampers are applied to the predicted positions of each obstacle over the next 0.2\,s.
+Instead of computing a whole path, local rules can be applied at each control step. With potential fields~\cite{khatib1986realtime}, the arm is repelled from nearby obstacles, and with velocity dampers~\cite{faverjon1987local}, the speed at which it approaches them is limited. In NEO~\cite{haviland2021neo}, velocity dampers are combined with a quadratic program that is solved for the joint velocities of the arm. The same principle is used in our reactive controller (A), in which the velocity dampers are
+applied to the predicted positions of each obstacle over the next 0.2\,s, and not only to its current position.
 
 \subsection{Learning from planners}
 
-Learned policies offer a way to retain the behaviour of a planner without its computation time. Motion Policy Networks~\cite{fishman2022mpinets} were trained on millions of planned trajectories, and paths were produced faster than by the original planners. Yet, small errors can accumulate and lead to states that are absent from the training data. In DAgger~\cite{ross2011dagger}, this is addressed by labelling the states reached by the policy with the actions of the expert. Reinforcement
-learning can then improve the policy beyond imitation, and PPO~\cite{schulman2017ppo}, with generalized advantage
-estimation~\cite{schulman2016gae}, is one method of doing so. Our policy (D) was trained using each of these in turn, with the trajectory optimizer (C) as the expert.
-
-\subsection{Accounting for computation time}
-
-How quickly these methods compute matters only if the environment moves in the meantime. Real-time reinforcement
-learning~\cite{ramstedt2019rtrl} represents this by delaying each action by exactly one step. This is suitable when
-every decision takes about the same time, but the controllers compared here differ in computation time by a factor of about
-1000. The computation time of each controller is
-therefore measured and applied as a delay, which is then varied.
+With a learned policy, the behaviour of a planner can be retained without its computation time, as in Motion Policy Networks~\cite{fishman2022mpinets}. Yet, with imitation alone, small errors can accumulate and lead to states that are
+absent from the training data. In DAgger~\cite{ross2011dagger}, this is addressed by labelling the states reached by the policy with
+the actions of the expert. The policy can then be improved beyond imitation by reinforcement learning, for which PPO~\cite{schulman2017ppo}, with
+generalized advantage estimation~\cite{schulman2016gae}, is one method. Our policy (D) was trained using each of these
+in turn, with the trajectory optimizer (C) as the expert.
 
 \subsection{Justification of the approaches used}
 
-Taken together, existing approaches address different parts of the problem. Reactive controllers are suited to a changing scene because little
-computation is needed, but they provide no route around an obstacle. Sampling-based planning and trajectory optimization provide such a route,
-and including time allows both to account for moving obstacles, but their computation is slower. Learned policies reduce computation during execution,
-but their success depends on their training. As no single approach offers both a complete path and fast computation
-without training, we implement one of each. A quadratic program with velocity dampers was used for (A) as it handles moving
-obstacles at each control step, and ST-RRT* was used as the basis of (B) as it searches over time. Trajectory optimization was
-used for (C) as it can adjust the time of the grasp together with the path, and (D) was trained from (C) so that the
-paths of a planner could be reproduced without its computation time. This allows the benefits and limitations of each approach to be compared in the same scenes.
+We implemented one controller of each type so that their benefits and limitations could be compared in the same scenes. A quadratic program
+with velocity dampers was used for (A) as moving obstacles are accounted for at each control step, and the formulation of ST-RRT* was used for (B) as time is included in the search. Trajectory optimization was used for (C) as the time of the grasp can be optimized together with the path, and (D)
+was trained from (C) so that the paths of a planner could be reproduced without its computation time. To compare them fairly, their
+computation must also be accounted for. In real-time reinforcement learning~\cite{ramstedt2019rtrl}, each action is delayed by exactly one
+step, which is suitable when every decision takes about the same time. As the computation times of our controllers differ by a factor of about 1000,
+we instead apply the measured time of each controller as a delay, and then vary it.
 
 % ---------------------------------------------------------------------------------------------------
 \section{Problem Formulation}
@@ -760,8 +737,8 @@ scope.
 \section*{AI Use}
 
 Implementations of the experiments used AI after the initial experiments were
-designed and the scenes were implemented. Claude and ChatGPT were used to improve the writing of this report after
-it was structured and before it was revised by the authors. The authors chose the problem, the controllers and the aims of the study, and take
+designed and the scenes were implemented. Claude and ChatGPT were used to improve the writing of this report
+after being structured and before being revised by the authors. The authors chose the problem, the controllers and the aims of the study, and take
 responsibility for all of its content.
 
 \bibliographystyle{IEEEtran}
